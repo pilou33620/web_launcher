@@ -4,21 +4,21 @@
 
 ## Installation
 
-1. Installer OrbStack (ou Docker Desktop), puis lancer au démarrage de session.
-2. Créer la clé Tailscale (lien dans `.env.example`).
-3. `cp .env.example .env`, remplir la clé, l'utilisateur, le hash du mot de passe et `CADDY_COOKIE` (`openssl rand -hex 32`).
-   Le mot de passe Caddy n'est demandé qu'une fois par appareil (30 jours), pour le launcher et tous les outils.
-4. Activer **Funnel** pour la machine dans la console Tailscale (Access controls : `funnel` dans `nodeAttrs`) si ce n'est pas déjà fait.
-5. Démarrer :
+1. Installer OrbStack (ou Docker Desktop), puis lancer au démarrage de session. Réglages > Énergie : pas de mise en veille.
+2. Console Tailscale : créer une clé (Settings > Keys), vérifier MagicDNS + HTTPS Certificates (DNS)
+   et Funnel autorisé (Access controls : `funnel` dans `nodeAttrs`).
+3. Récupérer le dépôt sans installer git sur le Mac, puis lancer l'installateur :
    ```
-   docker compose up -d --build
+   cd ~
+   docker run --rm -v "$HOME":/w -w /w alpine/git clone https://github.com/pilou33620/web_launcher.git
+   cd ~/web_launcher/docker && sh installer.sh
    ```
-6. Créer le compte du launcher (obligatoire : sans compte, seul le « poste local » entre) :
-   ```
-   docker compose exec -it launcher sh -c 'cd /data/Documents/web_launcher && bin/launcher --compte'
-   ```
-7. Ouvrir `https://macmini-launcher.<ton-tailnet>.ts.net/` (nom exact : `docker compose exec tailscale tailscale status`).
-   Outils : même nom avec `:8443/o/<id>/`.
+   Il demande la clé Tailscale et le mot de passe Caddy, crée `.env`, démarre les conteneurs,
+   fait créer le compte du launcher et affiche l'adresse `https://macmini-launcher.<tailnet>.ts.net/`.
+   Relançable sans risque.
+4. Console Tailscale : machine **macmini-launcher** > **Disable key expiry** (sinon coupure au bout de 180 jours).
+
+Le mot de passe Caddy n'est demandé qu'une fois par appareil (30 jours), pour le launcher et tous les outils.
 
 ## Au quotidien
 
