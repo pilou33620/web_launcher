@@ -1,0 +1,59 @@
+# web_launcher sur Mac mini : Tailscale (Funnel) + Caddy (mot de passe) + launcher.
+# Les 3 conteneurs partagent le réseau de "tailscale" : 127.0.0.1 est le même pour tous,
+# exactement comme sur le Raspberry Pi. Aucun port n'est publié sur le Mac.
+name: docker-launcher   # noms de volumes fixes, quel que soit le nom du dossier
+
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: ts-launcher
+    hostname: ${TS_HOSTNAME:-macmini-launcher}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY}
+      TS_HOSTNAME: ${TS_HOSTNAME:-macmini-launcher}
+      TS_STATE_DIR: /var/lib/tailscale
+      # Mode noyau (PAS userspace) : en userspace, un appareil du tailnet qui vise le port 80
+      # arriverait en 127.0.0.1 et le launcher le prendrait pour « ce poste » (accès sans mot de passe).
+      TS_USERSPACE: "false"
+      # Socket à l'emplacement standard : la CLI `tailscale` du conteneur launcher le trouve
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      TS_SERVE_CONFIG: /config/ts-serve.json
+      TS_EXTRA_ARGS: --accept-dns=false
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - ts_state:/var/lib/tailscale
+      - ts_sock:/var/run/tailscale
+      - ./ts-serve.json:/config/ts-serve.json:ro
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    container_name: caddy-launcher
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    environment:
+      CADDY_USER: ${CADDY_USER}
+      CADDY_HASH: ${CADDY_HASH}
+      CADDY_COOKIE: ${CADDY_COOKIE:?CADDY_COOKIE manquant dans .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    restart: unless-stopped
+
+  launcher:
+    build: .
+    container_name: web-launcher
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    volumes:
+      - launcher_data:/data            # ~/Documents du "Pi" : dépôts, comptes, config.local.json
+      - ts_sock:/var/run/tailscale     # pour que `tailscale status` marche (nom .ts.net)
+    restart: unless-stopped
+
+volumes:
+  ts_state:
+  ts_sock:
+  launcher_data:

@@ -1,0 +1,51 @@
+{
+	auto_https off
+	admin off
+	servers {
+		# Funnel (Tailscale) tourne en local : on garde l'IP réelle du visiteur (X-Forwarded-For)
+		trusted_proxies static 127.0.0.1/32
+	}
+}
+
+# Mot de passe Caddy demandé UNE fois : après la fenêtre de connexion, un cookie (30 jours)
+# laisse passer. Les cookies ignorent le port : il vaut pour le launcher (443) ET les outils (8443).
+(porte) {
+	route {
+		# 1) Fenêtre de mot de passe, puis cookie, puis retour à la page demandée
+		handle /__porte* {
+			# route : ordre exact (sinon Caddy ferait la redirection AVANT le mot de passe)
+			route {
+				uri strip_prefix /__porte
+				basic_auth {
+					{$CADDY_USER} {$CADDY_HASH}
+				}
+				header Set-Cookie "porte_caddy={$CADDY_COOKIE}; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=Lax"
+				# "/." : empêche une redirection vers un autre site (//site.com)
+				redir /.{uri} 302
+			}
+		}
+		# 2) Cookie valide : on passe (sans transmettre le cookie au launcher ni aux outils)
+		@ouvert header Cookie *porte_caddy={$CADDY_COOKIE}*
+		handle @ouvert {
+			reverse_proxy {args[0]} {
+				header_up Cookie "porte_caddy=[^;]*;?\s*" ""
+			}
+		}
+		# 3) Sinon : vers la fenêtre de mot de passe
+		handle {
+			redir /__porte{uri} 302
+		}
+	}
+}
+
+# Funnel 443 -> ici -> launcher
+http://127.0.0.1:18080 {
+	bind 127.0.0.1
+	import porte 127.0.0.1:80
+}
+
+# Funnel 8443 -> ici -> relais des outils du launcher
+http://127.0.0.1:18081 {
+	bind 127.0.0.1
+	import porte 127.0.0.1:18089
+}

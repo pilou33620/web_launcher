@@ -342,6 +342,13 @@ le launcher pourrait appeler son API (créer un compte, piloter les terminaux...
   `127.0.0.1`, avec `Host: 127.0.0.1:<port>` : la garde d'un outil en `--local` l'accepte.
 - Réglages (`config.local.json`) : `port_relais` (18089), `port_public_relais` (8443).
 
+## Dans Docker (Mac mini ou autre machine)
+
+Le dossier `docker/` fait tourner le même ensemble (Tailscale Funnel + Caddy + launcher) dans des
+conteneurs, sans rien installer sur la machine à part Docker (OrbStack sur Mac). Le mot de passe
+Caddy n'y est demandé qu'une fois par appareil (cookie de 30 jours, valable aussi sur `:8443`).
+Mode d'emploi : `docker/LISEZ-MOI.md`.
+
 ## Comptes
 
 La page du launcher (cartes, terminaux, journaux, API) demande un **identifiant et un mot
