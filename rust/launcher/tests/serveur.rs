@@ -264,3 +264,21 @@ fn comptes_depuis_la_page() {
     assert_eq!(post(port, "/api/console/absent", r#"{"texte":"\u001b"}"#, Some(&c)).code, 400);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn maison_api() {
+    let d = dossier("maison");
+    let (port, _srv) = demarrer(app(&d, json!({"outils": []})));
+    assert_eq!(get(port, "/api/maison", &[]).json(), json!({}));
+    assert_eq!(demander(port, "POST", "/api/maison", &[], br#"{"vars": [{"id": "v1"}]}"#).code, 403);
+    assert_eq!(post(port, "/api/maison", "pas du json", None).code, 400);
+    assert_eq!(post(port, "/api/maison", r#"{"vars": []}"#, None).code, 400);
+    // un état de plusieurs dizaines de Ko passe (au-delà de la limite des autres requêtes)
+    let gros = format!(r#"{{"rev": 3, "vars": [{{"id": "v1", "items": "{}"}}]}}"#, "x".repeat(60_000));
+    assert_eq!(post(port, "/api/maison", &gros, None).code, 200);
+    let v = get(port, "/api/maison", &[]).json();
+    assert_eq!((v["rev"].clone(), v["vars"][0]["id"].clone()), (json!(3), json!("v1")));
+    assert!(d.join("maison.local.json").exists());
+    assert_eq!(get(port, "/maison.html", &[]).code, 200);
+    let _ = std::fs::remove_dir_all(&d);
+}

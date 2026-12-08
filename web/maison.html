@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan maison Cestas</title>
+<meta name="claude:search" content="Plan interactif d'une maison de plain-pied avec garage, aux vraies dimensions, pour tester des réaménagements : déplacer et pivoter des meubles, démolir ou ajouter des cloisons, mesurer. Variantes enregistrées et partagées, chiffrage des travaux par pièce, vue 3D de la maison et du terrain, simulation du budget d'achat avec prêt et mensualités, et suivi de l'apport, de l'épargne et des devis.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: atelier de projet, précis et calme
+   IDEA: la planche d'archi posée sur la table, qu'on annote au crayon bleu
+   PICTURE: le plan lui-même, grand, manipulable
+   COLOUR and TYPE: papier blanc, encre noire, bleu cobalt pour ce qui change ; Plex Condensed + Plex Sans
+   LAYOUT: plan à gauche, outils à onglets à droite (en dessous sur mobile) */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1216);--ink:light-dark(#15171a,#e7e9ec);--mute:light-dark(#5d636b,#9aa1aa);--floor:light-dark(#eef0f2,#1a1f26);--line:light-dark(#d9dde2,#2a313a);--acc:light-dark(#1d4ed8,#6c96ff);--accs:light-dark(#dbe6ff,#1f2d52);--red:light-dark(#c62828,#ff6b6b);--mob:light-dark(#7d8a9b,#8693a4);--card:light-dark(#fff,#151a20)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hd{padding:18px max(3vw,14px) 6px;max-width:1500px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline;justify-content:space-between}
+.hd h1{font-size:clamp(26px,3.4vw,40px);font-weight:700}
+.hd .meta{color:var(--mute);font-size:15px}.hd .meta b{color:var(--ink);font-weight:600;white-space:nowrap}
+.sync{font-size:14px;padding:4px 10px;border-radius:12px;background:var(--floor);color:var(--mute);white-space:nowrap}.sync.dirty{background:var(--accs);color:var(--acc)}
+</style>
+<header class="hd">
+  <div><a href="/" class="sync" style="text-decoration:none;display:inline-block;margin-bottom:8px">← Launcher</a><h1>Maison de Cestas, atelier de réaménagement</h1>
+  <div class="meta"><b>90 m²</b> + garage <b>24 m²</b> · terrain <b>1 130 m²</b> · construite vers 1982 <!--FIN<-->· <b>396 112 €</b> à l'annonce<!--FIN>--></div></div>
+  <span class="sync" id="sync">Chargement…</span>
+</header>
+
+<style>
+.app{max-width:1500px;margin:0 auto;padding:8px max(3vw,14px) 40px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+@media(max-width:1050px){.app{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.chip{appearance:none;font-size:15px;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.sm{min-height:36px;padding:0 12px;font-size:14px}
+.chip:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.hint{color:var(--mute);font-size:14px;margin:0 0 8px;min-height:21px}
+.sheet{position:relative;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
+#plan{display:block;width:100%;height:min(72vh,760px);touch-action:none;user-select:none;-webkit-user-select:none}
+@media(max-width:600px){#plan{height:auto;aspect-ratio:1.1}}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-size:20px;cursor:pointer}
+#plan text{font-family:"IBM Plex Sans",sans-serif;text-anchor:middle;pointer-events:none}
+.grid line{stroke:var(--acc);stroke-opacity:.16;stroke-width:1}
+.room{fill:var(--floor)}.room.out{fill:none;stroke:var(--mute);stroke-width:1.5;stroke-dasharray:10 6}
+.wall{fill:var(--ink)}.wall.neu{fill:var(--acc)}.wall.demo{fill:url(#hatch);stroke:var(--red);stroke-width:1.5}
+.op{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}.op.dash{fill:none;stroke-dasharray:8 5}
+.leaf{stroke:var(--ink);stroke-width:3}.arc{fill:none;stroke:var(--ink);stroke-width:1.2}
+.lab .n{font:600 22px "IBM Plex Sans Condensed",sans-serif;fill:var(--ink)}.lab .a{font-size:16px;fill:var(--mute)}
+.it rect,.it circle,.it path{fill:var(--card);stroke:var(--mob);stroke-width:1.8}.it .d{fill:none}
+.it{cursor:grab}.it.sel rect.b{stroke:var(--acc);stroke-width:4}
+.it text{fill:var(--mob);font-size:12px}
+.dim line{stroke:var(--acc);stroke-width:1.3}.dim text{fill:var(--acc);font-size:18px;font-weight:500}
+.hit{fill:transparent;stroke:transparent;stroke-width:26;cursor:pointer}
+.meas line{stroke:var(--acc);stroke-width:4}.meas circle{fill:var(--acc)}.meas text{fill:var(--acc);font-size:22px;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:6px}
+.post{fill:var(--mute)}
+.ter{fill:light-dark(#e3edd6,#16231a);stroke:light-dark(#6f8f55,#5f8a5a);stroke-width:4;stroke-dasharray:24 10}.ext{fill:light-dark(#d6d3cc,#2b2f35)}.pool{fill:light-dark(#9fd1ec,#24506a);stroke:light-dark(#55483f,#7a6a5e);stroke-width:30}.abri{fill:light-dark(#c9b79c,#5a4a36)}.tree{fill:light-dark(#5f8f4a,#3f6a35);fill-opacity:.45;stroke:light-dark(#3f6b35,#7fb070);stroke-width:3}.tree.liquidambar{fill:light-dark(#c07a35,#8a5428)}.tree.yucca{fill:light-dark(#8aa36a,#5b7244)}
+.terlab{font-size:60px!important;fill:light-dark(#4f6f3a,#8fbf7a);font-weight:600}.north{fill:var(--acc);font-weight:700}
+#v3d{position:relative;height:min(72vh,760px)}#v3d canvas{display:block;width:100%;height:100%;touch-action:none}
+@media(max-width:600px){#v3d{height:auto;aspect-ratio:.9}}
+.v3b{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px}.v3msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
+</style>
+<main class="app">
+<section>
+  <div class="bar" role="toolbar" aria-label="Outils">
+    <button class="chip" data-mode="meubles" aria-pressed="true">Meubles</button>
+    <button class="chip" data-mode="murs" aria-pressed="false">Démolir</button>
+    <button class="chip" data-mode="cloison" aria-pressed="false">Cloison +</button>
+    <button class="chip" data-mode="mesure" aria-pressed="false">Mesurer</button>
+    <button class="chip m3" id="t-3d" aria-pressed="false">Vue 3D</button>
+    <button class="chip sm" id="t-dim" aria-pressed="true">Cotes</button>
+    <button class="chip sm" id="t-grid" aria-pressed="false">Grille 1 m</button>
+  </div>
+  <p class="hint" id="hint"></p>
+  <div class="sheet">
+    <svg id="plan" role="img" aria-label="Plan de la maison, vue de dessus"></svg>
+    <div class="zoom"><button id="z-in" aria-label="Zoomer">+</button><button id="z-out" aria-label="Dézoomer">−</button><button id="z-fit" aria-label="Ajuster sur la maison" style="font-size:15px">⤢</button><button id="z-ter" aria-label="Voir tout le terrain" style="font-size:13px">Terr.</button></div>
+    <div id="v3d" hidden><div class="v3msg" id="v3msg">Chargement de la 3D…</div><div class="v3b"><button class="chip sm" data-cam="maison">Maison</button><button class="chip sm" data-cam="terrain">Terrain</button><button class="chip sm" data-cam="dessus">Dessus</button></div></div>
+  </div>
+</section>
+
+<style>
+.tabs{display:flex;gap:4px;border-bottom:1.5px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tab{appearance:none;border:0;background:none;padding:10px 12px;min-height:44px;font-weight:600;font-size:15px;color:var(--mute);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.pane[hidden]{display:none}
+h3{font-size:21px;font-weight:700;margin:18px 0 10px}h3:first-child{margin-top:0}
+.cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.btn{appearance:none;border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:8px 10px;min-height:44px;text-align:left;cursor:pointer;font-size:14px}
+.btn small{display:block;color:var(--mute);font-size:12px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;text-align:center;font-weight:600}
+.btn.dan{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+label.f{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+input[type=text],input[type=number],select,textarea{font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:42px;width:100%}
+input[type=number]{text-align:right}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--mute);font-weight:500}.r{text-align:right;white-space:nowrap}
+td select{min-height:36px;padding:4px 6px;font-size:14px}
+tfoot td{font-weight:600;border:0}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:2px 10px;align-items:center;margin-bottom:10px}.sl label{grid-column:1/-1;font-size:13px;color:var(--mute)}.sl input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+.big{font:700 34px/1.1 "IBM Plex Sans Condensed",sans-serif;color:var(--acc);margin:4px 0}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;font-size:15px}.kv b{text-align:right;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.fl td{padding:4px 2px}.fl input{min-height:38px;padding:6px 8px}.fl td.n{width:118px}.fl input[type=number]{padding:6px 6px}.tc{display:grid;gap:6px;padding:8px 0}.tc .g3{grid-template-columns:repeat(3,minmax(0,1fr))}.fl .x{min-width:38px;min-height:38px;padding:0;text-align:center}.fl input.sub{margin-top:4px;font-size:14px;min-height:34px}
+textarea{min-height:90px;font-family:ui-monospace,monospace;font-size:13px}
+ul.v{margin:0;padding-left:18px;font-size:14px}ul.v li{margin-bottom:6px}
+</style>
+<aside>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="meubles" aria-selected="true">Meubles</button>
+    <button class="tab" role="tab" data-tab="variantes" aria-selected="false">Variantes</button>
+<!--FIN<-->    <button class="tab" role="tab" data-tab="travaux" aria-selected="false">Travaux</button>
+    <button class="tab" role="tab" data-tab="budget" aria-selected="false">Budget</button>
+    <button class="tab" role="tab" data-tab="finances" aria-selected="false">Finances</button>
+<!--FIN>-->    <button class="tab" role="tab" data-tab="infos" aria-selected="false">Infos</button>
+  </div>
+  <div class="pane" data-pane="meubles">
+    <div id="selbox"></div>
+    <h3>Ajouter</h3>
+    <div class="cat" id="cat"></div>
+    <p class="note">Le meuble apparaît au centre de la vue. Glissez pour déplacer, glissez le fond pour vous déplacer dans le plan.</p>
+  </div>
+  <div class="pane" data-pane="variantes" hidden>
+    <h3>Variante en cours</h3>
+    <div class="row"><select id="v-sel" aria-label="Variante"></select></div>
+    <div class="row">
+      <button class="btn" id="v-new">Dupliquer</button><button class="btn" id="v-ren">Renommer</button>
+      <button class="btn" id="v-reset">Remettre l'existant</button><button class="btn dan" id="v-del">Supprimer</button>
+    </div>
+    <div class="row" id="v-name-row" hidden><input type="text" id="v-name" aria-label="Nom de la variante"><button class="btn" id="v-name-ok">OK</button></div>
+    <h3>Partage</h3>
+    <button class="btn pri" id="save" style="width:100%">Enregistrer maintenant</button>
+    <p class="note" id="save-msg">Chaque modification est enregistrée sur le Pi : vous la retrouvez sur tous vos appareils connectés au launcher.</p>
+    <h3>Export / import</h3>
+    <div class="row"><button class="btn" id="exp">Copier l'export</button><button class="btn" id="imp">Importer</button></div>
+    <textarea id="io" aria-label="Données JSON" placeholder="Collez ici un export pour l'importer"></textarea>
+  </div>
+<!--FIN<-->  <div class="pane" data-pane="travaux" hidden>
+    <div class="big" id="t-total">0 €</div><div class="note" style="margin:0">total travaux de la variante, TTC, hypothèses ci-dessous</div>
+    <h3>Par pièce</h3>
+    <div style="overflow-x:auto"><table><thead><tr><th>Pièce</th><th>Peint.</th><th>Sol</th><th class="r">€</th></tr></thead><tbody id="t-rooms"></tbody></table></div>
+    <h3>Cloisons</h3>
+    <div class="kv" id="t-walls"></div>
+    <h3>Autres postes</h3>
+    <table><tbody id="t-extra"></tbody></table>
+    <div class="row" style="margin-top:8px"><button class="btn" id="x-add">+ Ajouter une ligne</button></div>
+    <h3>Prix unitaires</h3>
+    <div class="g2" id="t-pu"></div>
+    <p class="note">Prix fournis-posés indicatifs, à remplacer par vos devis. Peinture = murs (hauteur sous plafond, −15 % d'ouvertures) + plafond.</p>
+  </div>
+  <div class="pane" data-pane="budget" hidden>
+    <div class="big" id="b-mens">0 €</div><div class="note" style="margin:0" id="b-mens-l">par mois, prêt + assurance</div>
+    <h3>Prêt</h3><label class="row" style="font-size:15px;cursor:pointer"><input type="checkbox" id="b-trav" style="width:22px;height:22px"> Inclure les travaux de la variante dans le prêt</label><div id="b-sl"></div>
+    <h3>Achat</h3><div class="g2" id="b-in1"></div>
+    <h3>Autres</h3><div class="g2" id="b-in2"></div>
+    <h3>Résultat</h3><div class="kv" id="b-out"></div>
+    <p class="note">Frais de notaire estimés sur le prix hors frais d'agence. Charges : taxe foncière 1 346 €/an et électricité ≈ 218 €/mois d'après la fiche agence (recharge de voiture électrique du vendeur comprise).</p>
+  </div>
+  <div class="pane" data-pane="finances" hidden>
+    <div class="big" id="f-dispo">0 €</div><div class="note" style="margin:0" id="f-dispo-l"></div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="f-report">Reporter cet apport dans le budget</button></div>
+    <h3>Apport · PLR</h3><table class="fl"><tbody data-fl="apport.plr"></tbody></table>
+    <h3>Apport · MNV</h3><table class="fl"><tbody data-fl="apport.mnv"></tbody></table>
+    <h3>Épargne de secours</h3><div class="kv" id="f-sec"></div>
+    <h3 style="font-size:17px">PLR</h3><table class="fl"><tbody data-fl="secours.plr"></tbody></table>
+    <h3 style="font-size:17px">MNV</h3><table class="fl"><tbody data-fl="secours.mnv"></tbody></table>
+    <h3>Salaires mensuels bruts</h3>
+    <div class="g2"><label class="f">PLR (€)<input type="number" data-sal="plr" step="10"></label><label class="f">MNV (€)<input type="number" data-sal="mnv" step="10"></label></div>
+    <p class="note">Le taux d'endettement (onglet Budget) se calcule sur les revenus nets du foyer.</p>
+    <h3>Travaux envisagés</h3><div class="kv" id="f-trav"></div>
+    <table class="fl"><tbody data-fl="travaux"></tbody></table>
+    <h3>Courtier</h3>
+    <div class="g2"><label class="f">Taux proposé (%)<input type="number" data-co="taux" step="0.01"></label><label class="f">Assurance (%/an)<input type="number" data-co="assur" step="0.01"></label>
+    <label class="f">Frais de courtage (€)<input type="number" data-co="frais" step="100"></label><label class="f">Durée (ans)<input type="number" data-co="duree" step="1"></label></div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="co-apply">Appliquer au budget</button></div>
+    <label class="f">Notes<textarea data-co="notes" style="font-family:inherit;font-size:15px"></textarea></label>
+    <p class="note">Repris du fichier « documents_financiers ». Tout est modifiable ; les totaux se recalculent.</p>
+  </div>
+<!--FIN>-->  <div class="pane" data-pane="infos" hidden>
+    <h3>Fiche agence</h3>
+    <ul class="v">
+      <li>Pavillon Bouygues vers 1982, travaux 2014, isolation 2021. Charpente d'origine.</li>
+      <li>Chauffage électrique, clim dans le salon. Double vitrage, volets électriques centralisés. Fibre. TAE.</li>
+      <li>Cuisine : plaque, hotte, micro-ondes 2013, four et frigo 2025, lave-vaisselle en hauteur.</li>
+      <li>Garage 24 m² : porte électrique, porte, 2 fenêtres, local piscine, lave-linge, trappe d'accès. Abri de jardin 14,6 m².</li>
+      <li>Piscine chauffée 7,3 × 3,5 m, prof. 1,10 à 1,60 m, chlore, bâche, robot. Puits foré avec pompe.</li>
+      <li>Store banne, portail et portillon électriques 2024, avant-toits PVC et gouttières changés.</li>
+    </ul>
+    <h3>Diagnostics (AMG, 25/11/2026)</h3>
+    <ul class="v">
+      <li><b>Amiante :</b> aucun matériau repéré (listes A et B). Combles et vide sanitaire non visités (pas de trappe) ; diagnostic amiante avant travaux obligatoire en cas de démolition.</li>
+      <li><b>Termites :</b> aucun indice. Département très infesté : surveiller avant travaux.</li>
+      <li><b>Électricité : anomalies à corriger</b> — appareil général de commande, différentiel / prise de terre, protection contre les surintensités (traces d'échauffement), liaison équipotentielle salles d'eau, contacts directs, matériel vétuste, alimentation de la piscine.</li>
+      <li><b>DPE : C (134 kWh/m²/an), GES A (5 kg CO₂/m²/an)</b>, 464 kg CO₂/an, surface de référence 88,97 m².<!--FIN<--> Coût estimé 1 130 à 1 600 €/an (chauffage 700–960 €, eau chaude 310–440 €).<!--FIN>--></li>
+      <li><b>Bâti :</b> murs en brique creuse 20 cm + isolant intérieur 10 cm ; dalle béton sur vide sanitaire ; combles perdus isolés R = 7 ; baie coulissante métal à rupture de pont thermique, fenêtres PVC double vitrage, volets roulants alu ; porte d'entrée métal vitrage simple.</li>
+      <li><b>Équipements :</b> PAC air/air (split, avant 2008) + radiateurs électriques à fluide ; ballon électrique 150 L ; VMC simple flux autoréglable (après 2012).</li>
+      <li><b>Pistes du DPE :</b> porte plus performante, PAC air/air récente, chauffe-eau thermodynamique ou solaire, clim plus récente<!--FIN<--> — 23 500 à 35 300 €<!--FIN>-->.</li>
+      <li><b>Risques :</b> PPR feu de forêt (prescrit 2007) et obligation légale de débroussaillement ; retrait-gonflement des argiles fort ; sismicité 1 ; radon 1 ; pas de pollution des sols ni de zone de bruit.</li>
+    </ul>
+    <h3>Surfaces (m²)</h3>
+    <table><thead><tr><th>Pièce</th><th class="r">Plan</th><th class="r">Fiche</th><th class="r">Plan agence</th></tr></thead><tbody id="surf"></tbody></table>
+    <p class="note">« Plan » = surface calculée sur ce plan. Enveloppe intérieure tirée du scan LiDAR (magicplan), murs extérieurs à 32 cm d'après le DPE, cloisons 7 cm. Total 88,9 m² pour 88,97 m² au DPE. Le plan agence surestimait les longueurs d'environ 3,5 % (≈ 96 m² au total).</p>
+    <h3>Orientation</h3>
+    <p style="margin:0;font-size:14px">Entrée au nord-ouest (≈ 315°), baie du séjour, terrasse et piscine au sud-est (≈ 135°), garage au nord-est. Vue aérienne : 320° ± 5° ; le DPE place le mur du garage au nord, la baie à l'est et les fenêtres côté entrée à l'ouest, ce qui impose 315° au plus. Valeur commune retenue, à confirmer à la boussole.</p>
+    <h3>À vérifier sur place</h3>
+    <ul class="v">
+      <li>Garage : 3,92 × 6,16 m intérieur (24,1 m², fiche agence), sur toute la profondeur du séjour, soit 4,14 m hors-tout (≈ 3,96 m estimés sur la photo) ; porte de 2,40 m placée d'après la photo. Porte de service et 2 fenêtres non placées.</li>
+      <li>Profondeur de la terrasse couverte (≈ 1,6 m ici).</li>
+      <li>Positions des cloisons intérieures (bureau / cuisine / salle d'eau) : déduites du plan agence et de la fiche, à ± 5 cm ; la salle d'eau fait 2,45 m² ici (plan agence 2,37 ; fiche 3,38).</li>
+      <li>Baie du séjour : 2,40 m retenus, placée d'après le scan (DPE : 4,8 m² de porte-fenêtre coulissante ; plan agence : 1,46 m).</li>
+      <li>Terrain : forme relevée sur la vue aérienne puis ajustée à 1 130 m² ; positions de la piscine, de l'abri, du puits et des arbres à ± 1 à 2 m.</li>
+      <li>Pas de WC indépendant d'après le diagnostic : WC dans chaque salle d'eau (la fiche agence en mentionnait un).</li>
+      <li>Cumulus 150 l « dans le placard du dégagement » : à localiser.</li>
+      <li>Cloisons intérieures probablement non porteuses (charpente en fermettes), à confirmer avant toute démolition.</li>
+      <li>Noms des chambres : le diagnostic appelle « Chambre 1 » la chambre à côté du bureau et « Chambre 2 » celle de l'aile, à l'inverse de ce plan.</li>
+    </ul>
+    <p class="note">Sources : plan agence, scan magicplan, visite 3D, fiche agence, rapport de diagnostics AMG, photos, annonce.</p>
+  </div>
+</aside>
+</main>
+
+<script>
+(async () => {
+const T = 0.32, TG = 0.22, TI = 0.07, HSP_DEF = 2.5; // DPE : brique creuse 20 cm + isolant 10 cm (+ enduits) ; garage brique + crépi ; cloisons placo 7 cm
+// ---------- Géométrie existante (mètres, origine angle ext. côté jardin / garage de la maison) ----------
+// Enveloppe intérieure = scan LiDAR magicplan : façade jardin 12,55 m (9,86 + 0,07 + 2,62), séjour 5,96 de profondeur (DPE : 5,9) et 5,49 côté entrée,
+// aile : chambre 1 3,55 × 3,44, salle d'eau 2 3,12 × 1,56, dressing 3,12 × 1,81 ; chambre 2 + salle d'eau 4,93 de profondeur.
+// Cloisons restantes : plan agence ramené à cette enveloppe ; bureau 2,16 et séjour 7,63 calés sur la fiche (7,57 et 40,22 m²).
+// Résultat : 88,93 m² habitables pour 88,97 m² au DPE. Le plan agence surestimait les longueurs d'environ 3,5 %.
+// ops : t win|baie|door|slide|gar ; door : h = charnière côté a|b, s = côté d'ouverture (+1 vers coordonnée croissante)
+const WALLS = [
+  {id:'e1',x0:0,y0:0,x1:13.19,y1:T,ext:1,ops:[{a:1.78,b:4.18,t:'baie'},{a:5.58,b:6.53,t:'win'},{a:8.22,b:9.29,t:'win'},{a:10.97,b:12.07,t:'win'}]},
+  {id:'e2',x0:12.87,y0:0,x1:13.19,y1:9.08,ext:1,ops:[{a:5.50,b:5.95,t:'win'}]},
+  {id:'e3',x0:0,y0:0,x1:T,y1:6.60,ext:1,ops:[]},
+  {id:'e4',x0:0,y0:6.28,x1:6.13,y1:6.60,ext:1,ops:[{a:1.67,b:2.77,t:'win'},{a:4.89,b:5.81,t:'door',h:'b',s:-1}]},
+  {id:'e5',x0:5.81,y0:5.25,x1:6.13,y1:9.08,ext:1,ops:[]},
+  {id:'e6',x0:5.81,y0:8.76,x1:13.19,y1:9.08,ext:1,ops:[{a:7.23,b:8.31,t:'win'},{a:10.72,b:11.77,t:'win'}]},
+  {id:'g1',x0:-4.14,y0:0,x1:0,y1:TG,ext:1,ops:[]},
+  {id:'g2',x0:-4.14,y0:0,x1:-3.92,y1:6.60,ext:1,ops:[]},
+  {id:'g3',x0:-4.14,y0:6.38,x1:0,y1:6.60,ext:1,ops:[{a:-3.17,b:-.77,t:'gar'}]},
+  {id:'i1',x0:7.95,y0:T,x1:8.02,y1:3.82,ops:[]},
+  {id:'i2',x0:10.18,y0:T,x1:10.25,y1:3.82,ops:[]},
+  {id:'i3',x0:7.40,y0:3.82,x1:8.02,y1:3.89,ops:[]},
+  {id:'i4',x0:8.02,y0:3.82,x1:10.25,y1:3.89,ops:[{a:9.33,b:10.03,t:'door',h:'b',s:-1}]},
+  {id:'i5',x0:10.25,y0:3.82,x1:11.00,y1:3.89,ops:[{a:10.30,b:10.98,t:'door',h:'a',s:-1}]},
+  {id:'i6',x0:11.00,y0:3.82,x1:12.87,y1:3.89,ops:[]},
+  {id:'i7',x0:5.81,y0:3.82,x1:5.88,y1:4.41,ops:[]},
+  {id:'i8',x0:5.81,y0:4.34,x1:8.40,y1:4.41,ops:[]},
+  {id:'i9',x0:8.33,y0:3.89,x1:8.40,y1:4.41,ops:[]},
+  {id:'i11',x0:6.13,y0:5.25,x1:9.75,y1:5.32,ops:[{a:8.23,b:8.83,t:'door',h:'a',s:1}]},
+  {id:'i12',x0:9.75,y0:5.25,x1:11.00,y1:5.32,ops:[]},
+  {id:'i13',x0:11.00,y0:5.25,x1:12.87,y1:5.32,ops:[]},
+  {id:'i14',x0:11.00,y0:3.89,x1:11.07,y1:5.25,ops:[{a:3.93,b:4.63,t:'door',h:'a',s:1}]},
+  {id:'i15',x0:9.68,y0:5.32,x1:9.75,y1:8.76,ops:[{a:6.02,b:6.85,t:'slide'}]},
+  {id:'i16',x0:9.75,y0:6.88,x1:12.87,y1:6.95,ops:[{a:10.29,b:11.11,t:'slide'}]},
+];
+const R = (x0,y0,x1,y1) => [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+// s = surface calculée sur le plan ; f = fiche agence ; a = plan 2D agence ; lx,ly = position de l'étiquette
+const ROOMS = [
+  {id:'sejour',n:'Séjour + cuisine',f:40.22,a:'35,16 + cuisine',p:[[T,T],[7.95,T],[7.95,3.82],[5.81,3.82],[5.81,6.28],[T,6.28]],lx:3.0,ly:3.5},
+  {id:'deg',n:'Dégagement',f:7.25,a:6.28,p:[[5.81,4.41],[8.40,4.41],[8.40,3.89],[11.00,3.89],[11.00,5.25],[5.81,5.25]],lx:7.3,ly:4.92},
+  {id:'plac',n:'Placard',a:1.3,p:R(5.88,3.89,8.33,4.34),lx:7.1,ly:4.19,small:1},
+  {id:'bureau',n:'Bureau',f:7.57,a:7.48,p:R(8.02,T,10.18,3.82),lx:9.1,ly:3.2},
+  {id:'ch2',n:'Chambre 2',f:9.0,a:10.55,p:R(10.25,T,12.87,3.82),lx:11.56,ly:3.2},
+  {id:'sde',n:"Salle d'eau",f:3.38,a:2.37,p:R(11.07,3.89,12.87,5.25),lx:11.75,ly:4.62},
+  {id:'ch1',n:'Chambre 1',f:11.82,a:12.49,p:R(6.13,5.32,9.68,8.76),lx:7.9,ly:8.2},
+  {id:'sde2',n:"Salle d'eau 2",f:4.84,a:5.22,p:R(9.75,5.32,12.87,6.88),lx:11.0,ly:6.6},
+  {id:'dress',n:'Dressing',f:5.66,a:5.73,p:R(9.75,6.95,12.87,8.76),lx:11.3,ly:8.0},
+  {id:'garage',n:'Garage',f:24.14,p:R(-3.92,TG,0,6.38),lx:-1.96,ly:5.6},
+];
+ROOMS.forEach(r => r.s = polyArea(r.p));
+const DPE_SURF = 88.97; // surface de référence (habitable) du DPE
+{ // contrôle : la géométrie respecte le scan LiDAR, le DPE et la fiche
+  const w = (r) => r.p[1][0]-r.p[0][0], h = (r) => r.p[2][1]-r.p[1][1], g = id => ROOMS.find(r => r.id === id), ok = (v, ref, m, tol = .02) => console.assert(Math.abs(v-ref) <= tol, m+' '+v.toFixed(2)+' ≠ '+ref);
+  ok(12.87-T, 12.55, 'façade jardin (scan)'); ok(6.28-T, 5.96, 'profondeur séjour (scan)'); ok(5.81-T, 5.49, 'séjour côté entrée (scan)'); ok(5.25-T, 4.93, 'chambre 2 + salle d\'eau (scan)');
+  ok(w(g('ch1')), 3.55, 'chambre 1 larg. (scan)'); ok(h(g('ch1')), 3.49, 'chambre 1 prof. (scan)', .06); ok(w(g('sde2')), 3.14, 'salle d\'eau 2 larg. (scan)', .03);
+  ok(h(g('sde2')), 1.56, 'salle d\'eau 2 prof. (scan)'); ok(h(g('dress')), 1.81, 'dressing prof. (scan)'); ok(w(g('ch2')), 2.62, 'chambre 2 larg. (scan)');
+  ok(g('sejour').s, 40.22, 'séjour (fiche)', .1); ok(g('bureau').s, 7.57, 'bureau (fiche)', .05); ok(g('sde2').s, 4.84, 'salle d\'eau 2 (fiche)', .1); ok(g('dress').s, 5.66, 'dressing (fiche)', .1);
+  ok(ROOMS.filter(r => r.id !== 'garage').reduce((s,r) => s + r.s, 0), DPE_SURF, 'surface habitable (DPE)', .3); ok(g('garage').s, 24.14, 'garage (fiche)', .05);
+  WALLS.forEach(wl => wl.ops.forEach(o => { const H = wl.x1-wl.x0 >= wl.y1-wl.y0; console.assert(o.a >= (H ? wl.x0 : wl.y0) && o.b <= (H ? wl.x1 : wl.y1), 'ouverture hors mur '+wl.id); }));
+}
+const CAT = [ // type, nom, largeur, profondeur (m)
+  ['lit','Lit 160',1.6,2.0],['lit','Lit 140',1.4,1.9],['lit','Lit 90',.9,1.9],['lit','Lit bébé',.6,1.2],
+  ['canape','Canapé 3 pl.',2.2,.95],['canape','Canapé d\'angle',2.6,1.8],['box','Fauteuil',.8,.8],
+  ['box','Table 6 p.',1.8,.9],['box','Table 4 p.',1.2,.8],['rond','Table ronde Ø120',1.2,1.2],['box','Table basse',1.1,.6],
+  ['box','Bureau',1.4,.7],['box','Armoire',1.2,.6],['box','Commode',1.0,.5],['box','Meuble TV',1.8,.45],['box','Bibliothèque',.8,.35],
+  ['box','Îlot',2.0,1.0],['box','Frigo',.6,.65],['box','Lave-linge',.6,.6],['poele','Poêle à bois',.55,.5],
+  ['douche','Douche',.9,.9],['box','Baignoire',1.7,.7],['wc','WC',.4,.6],['box','Vasque',.8,.5],['voiture','Voiture',1.8,4.3],['box','Meuble',1.0,.5],
+];
+// mobilier existant (scan magicplan) + équipements (plan agence) : cx, cy, w, h, rotation — calé contre les murs
+const ITEMS0 = [
+  ['lit','Lit',11.87,1.85,1.6,2.0,90],['lit','Lit',7.13,6.76,1.6,2.0,270],
+  ['canape','Canapé',8.405,2.2,1.5,.77,270],['box','Bureau',9.10,.62,1.96,.6,0],
+  ['canape','Canapé',3.6,2.6,2.4,1.04,90],['box','Table basse',2.55,2.55,.7,1.26,0],
+  ['box','Meuble TV',.59,1.93,.54,2.46,0],['box','Buffet',.59,4.6,.54,2.29,0],['box','Table',2.4,4.95,1.85,1.12,0],
+  ['box','Îlot',6.09,2.26,1.41,1.94,0],['box','Plan de travail',7.65,2.07,.6,3.5,0],
+  ['wc','WC',12.26,4.205,.42,.63,90],['box','Lavabo',11.44,5.05,.55,.4,0],['douche','Douche',12.485,4.865,.77,.77,0],
+  ['wc','WC',10.11,5.635,.42,.63,0],['box','Double vasque',11.0,5.57,1.2,.5,0],['douche','Douche italienne',12.49,6.09,.76,1.54,0],
+  ['voiture','Voiture',-1.96,3.3,1.8,4.3,0],['box','Lave-linge',-3.57,.55,.6,.6,0],
+];
+const FLOORS = {'':['—',0],carrelage:['Carrelage',85],parquet:['Parquet',75],strat:['Stratifié',40],vinyle:['Vinyle',45]};
+const fresh = (name) => ({id:'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), name, demol:[], neu:[],
+  items: ITEMS0.map(([type,n,cx,cy,w,h,r]) => ({type,n,cx,cy,w,h,r})), rooms:{},
+  extra:[]});
+/*FIN<*/const OLD_EXTRA = '[["Poêle à bois (appareil)",700],["Conduit + pose du poêle (estimation)",3000],["Clim gainable (estimation)",11000],["Électrolyseur piscine (estimation)",1200]]';
+const FIN0 = () => ({ // vide dans le dépôt : vos montants sont dans maison.local.json, sur le Pi
+  apport:{plr:[], mnv:[]},
+  secours:{plr:[], mnv:[]},
+  sal:{plr:0, mnv:0},
+  travaux:[['Poêle à bois','poêle + conduit + pose',3500,5500,0],['Clim gainable','',8000,11000,0],['Jardin','',0,0,0],['Piscine chlore → sel','',900,1700,0],['Mise en sécurité électrique','anomalies du diagnostic, devis à faire',0,0,0]],
+  courtier:{taux:0, assur:0, frais:0, duree:25, notes:''}});
+/*FIN>*/const DEF = () => ({rev:0, cur:null, vars:[], pu:{demol:40, cloison:60, peint:28, hsp:HSP_DEF, imprevu:10}/*FIN<*/,
+  budget:{v:2, trav:false, net:380000, hon:16112, notaire:7.5, garantie:3500, apport:0, taux:3.5, duree:25, assur:.30, revenus:0}/*FIN>*/});
+
+// ---------- État : partagé (dans la page) + brouillon local ----------
+let S = {}, enLigne = false; // état partagé : maison.local.json sur le Pi, via le launcher
+try { const r = await fetch('/api/maison', {cache:'no-store'}); if (r.ok) { S = await r.json(); enLigne = true; } } catch (e) {}
+const LKEY = 'maison-cestas-brouillon';
+let dirty = false;
+if (!enLigne) { try { S = JSON.parse(localStorage.getItem(LKEY) || '{}') || {}; } catch (e) { S = {}; } } // hors launcher : gardé sur cet appareil
+if (!S.vars) S = {...DEF(), ...S, vars:[]};
+if (!S.vars?.length) { const v = fresh('Existant'); S.vars = [v]; S.cur = v.id; }
+/*FIN<*/if (S.budget.v !== 2) { const {fai, nego, ...r} = S.budget; S.budget = {...r, net:380000, hon:16112, apport: fai == null ? 0 : r.apport, taux: fai == null ? 3.5 : r.taux, v:2}; } // migration : prix négocié 370 000 + 15 688
+if (S.budget.trav == null) S.budget.trav = false; // travaux hors prêt par défaut
+if (!S.fin) S.fin = FIN0();
+/*FIN>*/S.vars.forEach(v => { if (JSON.stringify(v.extra) === OLD_EXTRA) v.extra = []; });
+const V = () => S.vars.find(v => v.id === S.cur) || S.vars[0];
+let saveT;
+function changed(){ dirty = true; syncLabel(); clearTimeout(saveT); saveT = setTimeout(sauver, 800); }
+async function sauver(){
+  S.rev = (S.rev || 0) + 1; const t = JSON.stringify(S);
+  if (enLigne) { try { const r = await fetch('/api/maison', {method:'POST', headers:{'Content-Type':'application/json', 'X-Launcher':'1'}, body:t}); if (r.ok) { dirty = false; syncLabel(); return; } } catch (e) {} enLigne = false; }
+  try { localStorage.setItem(LKEY, t); } catch (e) {} // shortcut: hors ligne, gardé sur l'appareil ; renvoyé au prochain enregistrement réussi
+  syncLabel();
+}
+
+// ---------- Utilitaires ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const c = v => Math.round(v * 1000) / 10; // m -> cm
+const eur = v => (Math.round(v) || 0).toLocaleString('fr-FR') + ' €';
+const fr = (v, d = 2) => v.toFixed(d).replace('.', ',');
+const snap = (v, st = .05) => Math.round(v / st) * st;
+function polyArea(p){ let a = 0; p.forEach(([x,y],i) => { const [X,Y] = p[(i+1)%p.length]; a += x*Y - X*y; }); return Math.abs(a)/2; }
+function polyPerim(p){ return p.reduce((s,[x,y],i) => { const [X,Y] = p[(i+1)%p.length]; return s + Math.hypot(X-x, Y-y); }, 0); }
+function mensualite(P, tauxAn, ans){ const t = tauxAn/100/12, n = ans*12; return P <= 0 ? 0 : t === 0 ? P/n : P*t/(1 - Math.pow(1+t, -n)); }
+console.assert(Math.abs(mensualite(300000, 3.9, 25) - 1566.9) < 1.5, 'mensualite');
+const wallLen = w => Math.max(w.x1-w.x0, w.y1-w.y0);
+// ligne médiane d'un mur, élargie au toucher par un trait transparent
+function hitLine(w, attr){ const H = w.x1-w.x0 >= w.y1-w.y0, m = H ? (w.y0+w.y1)/2 : (w.x0+w.x1)/2;
+  const [x0,y0,x1,y1] = H ? [w.x0,m,w.x1,m] : [m,w.y0,m,w.y1]; return `<line class="hit" ${attr} x1="${c(x0)}" y1="${c(y0)}" x2="${c(x1)}" y2="${c(y1)}"/>`; }
+
+// ---------- Terrain (estimé depuis la vue aérienne, mis à l'échelle sur 1 130 m²) ----------
+// repère du plan : +y = nord, +x = ouest (façade d'entrée au nord, jardin et piscine au sud)
+const PLOT = [[12.14,21.19],[-15.04,17.54],[-8.89,-16.65],[29.07,-10.54]]; // NO, NE, SE, SO (recalé : maison inclinée de 11,5° sur la vue aérienne)
+// nord vrai à 45° dans le sens horaire du « haut » du plan (côté entrée) → entrée ≈ 315° (NO), jardin ≈ 135° (SE), garage ≈ 45° (NE).
+// vue aérienne : 320° ± 5° ; DPE : mur du garage « Nord », baie « Est », fenêtres côté entrée « Ouest » → entrée ≤ 315°. Valeur commune retenue.
+const NORTH = 45;
+const PORCH = [T, 6.60, 5.81, 8.20]; // terrasse couverte (profondeur ≈ 1,6 m)
+const EXT = [ // x0, y0, x1, y1, classe, libellé
+  [-.8,-2.7,5.6,0,'ext','terrasse bois'],[-3.37,6.60,-.57,19.3,'ext','allée'],[4.95,8.20,5.75,20.3,'ext',''],[-12.08,11.88,-7.18,14.88,'abri','abri 14,6 m²'],
+];
+const POOL = [1.87,-10.51,5.37,-3.21]; // bassin 3,50 × 7,30
+const WELL = [10.79,-6.47];
+// arbres (photos + vue aérienne, positions approximatives) : x, y, rayon couronne, hauteur, type
+const TREES = [[16,-2.5,4.5,10,'liquidambar'],[-3.5,-2.5,1.6,3.8,'fruitier'],[6.8,-3.0,.8,1.5,'arbuste'],
+  [2.5,-11.4,.7,2.6,'yucca'],[3.4,-11.6,.8,3.2,'yucca'],[4.8,-11.4,1,3.6,'yucca'],
+  [-6,-19.2,4.5,11,'feuillu'],[4,-17.6,5,12,'feuillu'],[14,-16.0,4.5,11,'feuillu'],[24,-14.4,4,10,'feuillu'],[20,8,4,10,'feuillu'],[17,14,3.5,9,'feuillu']];
+console.assert(Math.abs(polyArea(PLOT) - 1130) < 1, 'aire terrain');
+console.assert(Math.abs(POOL[2]-POOL[0]-3.5) < .01 && Math.abs(POOL[3]-POOL[1]-7.3) < .01, 'piscine 7,3 × 3,5');
+console.assert(Math.abs(polyArea(PLOT) - 1130) < 1, 'aire terrain');
+function terrain2D(){
+  const pts = PLOT.map(([x,y]) => c(x)+','+c(y)).join(' ');
+  let o = `<polygon class="ter" points="${pts}"/>`;
+  o += EXT.map(([x0,y0,x1,y1,k,l]) => `<rect class="${k}" x="${c(x0)}" y="${c(y0)}" width="${c(x1-x0)}" height="${c(y1-y0)}"/>` + (l ? `<text class="terlab" style="font-size:34px!important" x="${c((x0+x1)/2)}" y="${c((y0+y1)/2)+12}">${l}</text>` : '')).join('');
+  o += `<rect class="pool" x="${c(POOL[0])}" y="${c(POOL[1])}" width="${c(POOL[2]-POOL[0])}" height="${c(POOL[3]-POOL[1])}"/><text class="terlab" style="font-size:34px!important" x="${c((POOL[0]+POOL[2])/2)}" y="${c((POOL[1]+POOL[3])/2)}">piscine 7,3 × 3,5</text>`;
+  o += TREES.map(([x,y,r,,k]) => `<circle class="tree ${k}" cx="${c(x)}" cy="${c(y)}" r="${c(r)}"/>`).join('') + `<text class="terlab" style="font-size:34px!important" x="${c(16)}" y="${c(-2.4)}">liquidambar</text>`;
+  o += `<circle class="ext" cx="${c(WELL[0])}" cy="${c(WELL[1])}" r="45"/><text class="terlab" style="font-size:30px!important" x="${c(WELL[0])}" y="${c(WELL[1]-.9)}">puits</text>`;
+  o += PLOT.map(([x,y],i) => { const [X,Y] = PLOT[(i+1)%4]; return `<text class="terlab" x="${c((x+X)/2)}" y="${c((y+Y)/2)}">${fr(Math.hypot(X-x,Y-y),1)} m</text>`; }).join('');
+  o += `<text class="terlab" x="${c(17)}" y="${c(-8)}">Terrain ≈ 1 130 m²</text><text class="terlab" x="${c(-1.1)}" y="${c(21.9)}">cul-de-sac (accès)</text><text class="terlab" x="${c(10.4)}" y="${c(-21.2)}">chemin</text>`;
+  o += `<g transform="translate(${c(-5)} ${c(-12)})"><g transform="rotate(${NORTH})"><path d="M0 -70V50" stroke="var(--acc)" stroke-width="10"/><path class="north" d="M0 100L-30 40H30Z"/></g><text class="north" x="${-150*Math.sin(NORTH*Math.PI/180)}" y="${150*Math.cos(NORTH*Math.PI/180)+20}" font-size="56">N</text></g>`;
+  return o;
+}
+
+// ---------- Rendu ----------
+const svg = $('plan'), NS = 'http://www.w3.org/2000/svg';
+const BASE = {x:-520, y:-110, w:2020, h:1150};
+let view = {...BASE}, mode = 'meubles', sel = -1, meas = [], p0 = null, showDim = true, showGrid = false;
+function setView(){ svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`); }
+
+function wallSVG(w, demo){
+  const cls = demo ? 'wall demo' : 'wall';
+  const H = (w.x1-w.x0) >= (w.y1-w.y0), a0 = H ? w.x0 : w.y0, a1 = H ? w.x1 : w.y1, p0_ = H ? w.y0 : w.x0, p1 = H ? w.y1 : w.x1;
+  const P = (a, p) => H ? [a, p] : [p, a];
+  const rect = (a, b, k) => { const [x0,y0] = P(a,p0_), [x1,y1] = P(b,p1); return `<rect class="${k}" x="${c(Math.min(x0,x1))}" y="${c(Math.min(y0,y1))}" width="${c(Math.abs(x1-x0))}" height="${c(Math.abs(y1-y0))}"/>`; };
+  if (demo) return rect(a0, a1, cls);
+  let o = '', cur = a0;
+  for (const op of [...w.ops].sort((m,n) => m.a-n.a)) {
+    if (op.a > cur) o += rect(cur, op.a, cls);
+    cur = op.b;
+    if (op.t === 'door') {
+      const face = op.s > 0 ? p1 : p0_, L = op.b - op.a, ha = op.h === 'a' ? op.a : op.b, oth = op.h === 'a' ? op.b : op.a;
+      const [hx,hy] = P(ha, face), [lx,ly] = P(ha, face + op.s*L), [ox,oy] = P(oth, face);
+      const u = [(ox-hx)/L, (oy-hy)/L], v = [(lx-hx)/L, (ly-hy)/L];
+      let pts = []; for (let k = 0; k <= 12; k++) { const th = k/12*Math.PI/2; pts.push(`${c(hx+L*(Math.cos(th)*u[0]+Math.sin(th)*v[0]))},${c(hy+L*(Math.cos(th)*u[1]+Math.sin(th)*v[1]))}`); }
+      o += `<line class="leaf" x1="${c(hx)}" y1="${c(hy)}" x2="${c(lx)}" y2="${c(ly)}"/><polyline class="arc" points="${pts.join(' ')}"/>`;
+    } else {
+      o += rect(op.a, op.b, op.t === 'slide' || op.t === 'gar' ? 'op dash' : 'op');
+      if (op.t === 'win' || op.t === 'baie') { const m = (p0_+p1)/2, [x0,y0] = P(op.a,m), [x1,y1] = P(op.b,m); o += `<line class="op" x1="${c(x0)}" y1="${c(y0)}" x2="${c(x1)}" y2="${c(y1)}"/>`; }
+    }
+  }
+  if (a1 > cur) o += rect(cur, a1, cls);
+  return o;
+}
+function itemSVG(it, i){
+  const w = c(it.w), h = c(it.h), x = -w/2, y = -h/2; let d = '';
+  if (it.type === 'lit') d = `<rect class="d" x="${x+8}" y="${y+8}" width="${w/2-12}" height="28" rx="6"/><rect class="d" x="${4}" y="${y+8}" width="${w/2-12}" height="28" rx="6"/><path class="d" d="M${x} ${y+46}H${-x}"/>`;
+  else if (it.type === 'canape') d = `<path class="d" d="M${x} ${y+Math.min(22,h*.28)}H${-x}"/>`;
+  else if (it.type === 'wc') d = `<rect class="d" x="${x+4}" y="${y+2}" width="${w-8}" height="${h*.28}" rx="3"/><path class="d" d="M${x+6} ${y+h*.4}a${w/2-6} ${h*.28} 0 1 0 ${w-12} 0z"/>`;
+  else if (it.type === 'douche') d = `<path class="d" d="M${x} ${y}L${-x} ${-y}M${-x} ${y}L${x} ${-y}"/>`;
+  else if (it.type === 'poele') d = `<circle class="d" r="${Math.min(w,h)*.3}"/><rect class="d" x="${x-50}" y="${y-50}" width="${w+100}" height="${h+100}" stroke-dasharray="6 5"/>`;
+  else if (it.type === 'voiture') d = `<rect class="d" x="${x+12}" y="${y+h*.25}" width="${w-24}" height="${h*.45}" rx="20"/>`;
+  const shape = it.type === 'rond' ? `<circle class="b" r="${w/2}"/><rect class="b" x="${x}" y="${y}" width="${w}" height="${h}" opacity="0"/>` : `<rect class="b" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>`;
+  const fs = Math.max(10, Math.min(14, Math.min(w,h)/5));
+  return `<g class="it${i === sel ? ' sel' : ''}" data-i="${i}" transform="translate(${c(it.cx)} ${c(it.cy)})"><g transform="rotate(${it.r})">${shape}${d}</g><text y="${fs/3}" font-size="${fs}">${esc(it.n)}</text></g>`;
+}
+function render(){
+  const v = V(), demol = new Set(v.demol); let o = `<defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="var(--bg)"/><line x1="0" y1="0" x2="0" y2="10" stroke="var(--red)" stroke-width="4"/></pattern></defs>`;
+  o += terrain2D();
+  o += ROOMS.map(r => `<polygon class="room" points="${r.p.map(([x,y]) => c(x)+','+c(y)).join(' ')}"/>`).join('');
+  o += `<rect class="room out" x="${c(PORCH[0])}" y="${c(PORCH[1])}" width="${c(PORCH[2]-PORCH[0])}" height="${c(PORCH[3]-PORCH[1])}"/><circle class="post" cx="${c(.42)}" cy="${c(PORCH[3]-.1)}" r="7"/><circle class="post" cx="${c(3.6)}" cy="${c(PORCH[3]-.1)}" r="7"/>`;
+  if (showGrid) { o += '<g class="grid">'; for (let x = -4; x <= 14; x++) o += `<line x1="${x*100}" y1="-60" x2="${x*100}" y2="980"/>`; for (let y = 0; y <= 9; y++) o += `<line x1="-460" y1="${y*100}" x2="1400" y2="${y*100}"/>`; o += '</g>'; }
+  o += v.items.map(itemSVG).join('');
+  o += WALLS.map(w => wallSVG(w, demol.has(w.id))).join('');
+  o += v.neu.map(w => `<rect class="wall neu" x="${c(Math.min(w.x0,w.x1))}" y="${c(Math.min(w.y0,w.y1))}" width="${c(Math.abs(w.x1-w.x0))}" height="${c(Math.abs(w.y1-w.y0))}"/>`).join('');
+  o += '<g class="lab">' + ROOMS.map(r => `<text class="n"${r.small ? ' style="font-size:15px"' : ''} x="${c(r.lx)}" y="${c(r.ly)}">${r.n}</text>` + (r.small ? '' : `<text class="a" x="${c(r.lx)}" y="${c(r.ly)+22}">${fr(r.s)} m²</text>`)).join('') + `<text class="a" x="${c(3.2)}" y="740">terrasse couverte</text></g>`;
+  if (showDim) o += '<g class="dim">' + [[0,-.6,13.19,-.6],[-4.14,-.6,0,-.6],[13.74,0,13.74,9.08],[-4.7,0,-4.7,6.60],[5.81,9.6,13.19,9.6]]
+    .map(([x0,y0,x1,y1]) => [x0,y0,x1,y1,fr(Math.hypot(x1-x0,y1-y0))+' m']).map(([x0,y0,x1,y1,t]) => { const mx = c((x0+x1)/2), my = c((y0+y1)/2), rot = y0 === y1 ? '' : ` transform="rotate(-90 ${mx} ${my})"`; return `<line x1="${c(x0)}" y1="${c(y0)}" x2="${c(x1)}" y2="${c(y1)}"/><text x="${mx}" y="${my-7}"${rot}>${t}</text>`; }).join('') + '</g>';
+  if (mode === 'murs') o += WALLS.filter(w => !w.ext).map(w => hitLine(w, `data-w="${w.id}"`)).join('') + v.neu.map((w,k) => hitLine(w, `data-n="${k}"`)).join('');
+  o += '<g class="meas">' + meas.map(m => `<line x1="${m[0]}" y1="${m[1]}" x2="${m[2]}" y2="${m[3]}"/><circle cx="${m[0]}" cy="${m[1]}" r="7"/><circle cx="${m[2]}" cy="${m[3]}" r="7"/><text x="${(m[0]+m[2])/2}" y="${(m[1]+m[3])/2-12}">${fr(Math.hypot(m[2]-m[0], m[3]-m[1])/100)} m</text>`).join('')
+    + (p0 ? `<circle cx="${c(p0.x)}" cy="${c(p0.y)}" r="8"/>` : '') + '</g>';
+  svg.innerHTML = o;
+}
+
+// ---------- Interaction plan ----------
+const HINTS = {meubles:'Glissez un meuble pour le déplacer, touchez-le pour le modifier. Glissez le fond pour vous déplacer.',
+  murs:'Touchez une cloison pour la marquer à démolir (ou la rétablir). Une cloison ajoutée (bleue) est supprimée. Les murs extérieurs ne sont pas modifiables.',
+  cloison:'Touchez le début puis la fin de la nouvelle cloison (7 cm, droite, au pas de 5 cm).', mesure:'Touchez deux points pour mesurer. Touchez Mesurer à nouveau pour effacer.'};
+function setMode(m){
+  if (m === 'mesure' && mode === 'mesure') meas = [];
+  mode = m; p0 = null;
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  $('hint').textContent = HINTS[m]; render();
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { if (in3d) toggle3D(false); setMode(b.dataset.mode); }));
+$('t-dim').addEventListener('click', e => { showDim = !showDim; e.currentTarget.setAttribute('aria-pressed', showDim); render(); });
+$('t-grid').addEventListener('click', e => { showGrid = !showGrid; e.currentTarget.setAttribute('aria-pressed', showGrid); render(); });
+const toM = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return {x:p.x/100, y:p.y/100}; };
+function zoom(f, cx, cy){ cx ??= view.x + view.w/2; cy ??= view.y + view.h/2; const w = Math.min(Math.max(view.w*f, 300), 7000); const k = w/view.w; view = {x:cx-(cx-view.x)*k, y:cy-(cy-view.y)*k, w, h:view.h*k}; setView(); }
+$('z-in').addEventListener('click', () => zoom(.75)); $('z-out').addEventListener('click', () => zoom(1/.75)); $('z-fit').addEventListener('click', () => { view = {...BASE}; setView(); });
+$('z-ter').addEventListener('click', () => { view = {x:-1700, y:-2250, w:4800, h:4600}; setView(); });
+// ---------- Vue 3D (three.js chargé à la demande) ----------
+let in3d = false, T3 = null;
+const loadJS = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+async function toggle3D(on){
+  in3d = on; $('t-3d').setAttribute('aria-pressed', on);
+  svg.style.display = on ? 'none' : ''; document.querySelector('.zoom').hidden = on; $('v3d').hidden = !on;
+  if (on) document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', false));
+  else { setMode(mode); return; }
+  $('hint').textContent = 'Glissez pour tourner, pincez ou molette pour zoomer, deux doigts (clic droit) pour déplacer.';
+  try {
+    if (!window.THREE) { await loadJS('https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'); await loadJS('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js'); }
+    $('v3msg').hidden = true; build3D();
+  } catch (e) { $('v3msg').textContent = 'La 3D n\'a pas pu se charger (connexion requise).'; }
+}
+$('t-3d').addEventListener('click', () => toggle3D(!in3d));
+const HT = {lit:.55, canape:.85, wc:.75, douche:.08, poele:1.0, voiture:1.45, rond:.75};
+const HN = [[/armoire|biblio|colonne/i,2.0],[/frigo/i,1.85],[/plan de travail|îlot|ilot|vasque|lavabo|buffet|commode|lave/i,.9],[/meuble tv/i,.5],[/table basse/i,.4],[/baignoire/i,.55]];
+function build3D(){
+  const box3 = $('v3d');
+  if (!T3) {
+    const r = new THREE.WebGLRenderer({antialias:true}); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.shadowMap.enabled = true; box3.prepend(r.domElement);
+    const cam = new THREE.PerspectiveCamera(45, 1, .1, 400), ctl = new THREE.OrbitControls(cam, r.domElement);
+    ctl.maxPolarAngle = Math.PI/2 - .05; ctl.addEventListener('change', () => T3.draw());
+    T3 = {r, cam, ctl, scene:null, draw(){ T3.r.render(T3.scene, T3.cam); }};
+    const ro = new ResizeObserver(() => { const w = box3.clientWidth, h = box3.clientHeight; if (!w || !h) return; r.setSize(w, h, false); cam.aspect = w/h; cam.updateProjectionMatrix(); T3.scene && T3.draw(); }); ro.observe(box3);
+    box3.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => camTo(b.dataset.cam)));
+  }
+  const S3 = new THREE.Scene(), dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+  S3.background = new THREE.Color(dark ? 0x10151b : 0xdfe8ef);
+  const M = (col, o = {}) => new THREE.MeshLambertMaterial({color:col, ...o});
+  const mat = {wall:M(0xefe6d2), grass:M(0x8fb36b), out:M(0xc5cfbb), ext:M(0xc9c4ba), floorT:M(0xdcd8d0), floorP:M(0xc9a57d), gar:M(0xb9b9b9), glass:M(0x9fc6e0, {transparent:true, opacity:.35}),
+    water:M(0x4fa6d6), cope:M(0x4a3f38), deck:M(0x55483f), trunk:M(0x6b4f3a), leaf:M(0x4f7d3f), autumn:M(0xb5702e), yuc:M(0x7f9a5a), hedge:M(0x3f6b35), fence:M(0x5d6670), roof:M(0x8a5a44), neu:M(0x6c96ff), wood:M(0xb08d6a), white:M(0xf7f7f5), fab:M(0x6b7a8f), car:M(0x9aa3ad)};
+  // repère : X = x du plan, Z = y du plan, Y vers le haut
+  const add = (geo, m, x, y, z, cast = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; S3.add(o); return o; };
+  const box = (x0, z0, x1, z1, y0, y1, m) => add(new THREE.BoxGeometry(Math.abs(x1-x0), y1-y0, Math.abs(z1-z0)), m, (x0+x1)/2, (y0+y1)/2, (z0+z1)/2);
+  const flat = (poly, y, m) => { const sh = new THREE.Shape(poly.map(([x,z]) => new THREE.Vector2(x, -z))); const o = add(new THREE.ShapeGeometry(sh), m, 0, y, 0, false); o.rotation.x = -Math.PI/2; return o; };
+  flat([[-60,-60],[80,-60],[80,70],[-60,70]], -.02, mat.out); flat(PLOT, 0, mat.grass);
+  EXT.forEach(([x0,y0,x1,y1,k,l]) => k === 'abri' ? (box(x0,y0,x1,y1,0,2.2,mat.wood), box(x0-.3,y0-.3,x1+.3,y1+.3,2.2,2.35,mat.roof)) : flat(R(x0,y0,x1,y1), .01, l === 'terrasse' ? mat.deck : mat.ext));
+  TREES.forEach(([x,z,r,h,k]) => { // tronc + couronne simple
+    if (k === 'yucca') { add(new THREE.CylinderGeometry(.08,.12,h*.6,8), mat.trunk, x, h*.3, z); add(new THREE.ConeGeometry(r, h*.45, 9), mat.yuc, x, h*.75, z); return; }
+    const tr = k === 'arbuste' ? 0 : h*.4; if (tr) add(new THREE.CylinderGeometry(r*.07+.05, r*.09+.08, tr, 8), mat.trunk, x, tr/2, z);
+    const cr = add(new THREE.SphereGeometry(r, 14, 10), k === 'liquidambar' ? mat.autumn : mat.leaf, x, tr + (h-tr)/2, z); cr.scale.y = (h-tr)/(2*r); });
+  flat(R(POOL[0]-.5,POOL[1]-.5,POOL[2]+.5,POOL[3]+.5), .02, mat.cope); flat(R(...POOL), .03, mat.water);
+  add(new THREE.CylinderGeometry(.45,.45,.6,20), mat.cope, WELL[0], .3, WELL[1]);
+  PLOT.forEach(([x,y],i) => { const [X,Y] = PLOT[(i+1)%4], L = Math.hypot(X-x,Y-y), hedge = i >= 2; // haies au sud et à l'ouest, palissade à l'est, clôture au nord
+    const east = i === 1, hh = hedge ? 2.6 : east ? 1.8 : 1.2; // haie de thuyas ; palissade bois à l'est
+    const o = add(new THREE.BoxGeometry(L, hh, hedge ? .9 : .06), hedge ? mat.hedge : east ? mat.wood : mat.fence, (x+X)/2, hh/2, (y+Y)/2); o.rotation.y = -Math.atan2(Y-y, X-x); });
+  // sols
+  const parquet = new Set(['bureau','ch1','ch2','dress']);
+  ROOMS.forEach(r => flat(r.p, .04, r.id === 'garage' ? mat.gar : parquet.has(r.id) ? mat.floorP : mat.floorT));
+  flat(R(...PORCH), .03, mat.ext);
+  [[.42,PORCH[3]-.1],[3.6,PORCH[3]-.1]].forEach(([x,z]) => add(new THREE.CylinderGeometry(.08,.08,2.45,10), mat.wood, x, 1.22, z));
+  box(PORCH[0],PORCH[1],PORCH[2],PORCH[3]+.05,2.45,2.5,new THREE.MeshLambertMaterial({color:0x8a5a44, transparent:true, opacity:.55}));
+  // murs avec ouvertures
+  const H = S.pu.hsp || 2.5, v = V(), demol = new Set(v.demol);
+  const OPZ = {door:[0,2.1], slide:[0,2.1], gar:[0,2.05], baie:[0,2.15], win:[.95,2.15]};
+  const piece = (w, Hz, a, b, z0, z1, m) => Hz ? box(a, w.y0, b, w.y1, z0, z1, m) : box(w.x0, a, w.x1, b, z0, z1, m);
+  [...WALLS.filter(w => !demol.has(w.id)), ...v.neu.map(w => ({...w, ops:[], neu:1}))].forEach(w => {
+    const Hz = (w.x1-w.x0) >= (w.y1-w.y0), a0 = Hz ? w.x0 : w.y0, a1 = Hz ? w.x1 : w.y1, m = w.neu ? mat.neu : mat.wall; let cur = a0;
+    [...w.ops].sort((p,q) => p.a-q.a).forEach(op => {
+      if (op.a > cur) piece(w, Hz, cur, op.a, 0, H, m);
+      const [z0, z1] = OPZ[op.t]; if (z0 > 0) piece(w, Hz, op.a, op.b, 0, z0, m); piece(w, Hz, op.a, op.b, z1, H, m);
+      if (op.t === 'win' || op.t === 'baie') piece(w, Hz, op.a, op.b, z0, z1, mat.glass);
+      if (op.t === 'gar') piece(w, Hz, op.a, op.b, 0, z1, mat.white);
+      cur = op.b;
+    });
+    if (a1 > cur) piece(w, Hz, cur, a1, 0, H, m);
+  });
+  // meubles de la variante
+  v.items.forEach(it => { const hn = HN.find(([re]) => re.test(it.n)), h = HT[it.type] ?? (hn ? hn[1] : .75);
+    const col = it.type === 'lit' || it.type === 'wc' || /vasque|lavabo|lave|frigo/i.test(it.n) ? mat.white : it.type === 'canape' ? mat.fab : it.type === 'voiture' ? mat.car : mat.wood;
+    const o = it.type === 'rond' ? add(new THREE.CylinderGeometry(it.w/2, it.w/2, h, 24), col, it.cx, h/2+.04, it.cy) : add(new THREE.BoxGeometry(it.w, h, it.h), col, it.cx, h/2+.04, it.cy);
+    o.rotation.y = -it.r*Math.PI/180; });
+  // étiquettes au sol
+  const label = (txt, x, z, size = 1) => { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
+    g.font = '600 56px IBM Plex Sans, sans-serif'; g.fillStyle = '#1d2a3a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 256, 64);
+    const o = add(new THREE.PlaneGeometry(2.4*size, .6*size), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv), transparent:true}), x, .06, z, false); o.rotation.x = -Math.PI/2; o.rotation.z = Math.PI; };
+  ROOMS.filter(r => !r.small).forEach(r => label(r.n, r.lx, r.ly - .6));
+  label('Terrain ≈ 1 130 m²', 17, -8, 2.5);
+  { const g = new THREE.Group(), nr = NORTH*Math.PI/180; g.position.set(-5, .07, -12); g.rotation.y = -nr; // flèche du nord vrai
+    const sh = new THREE.Shape([[0,-1.8],[-.7,.6],[0,0],[.7,.6]].map(([x,y]) => new THREE.Vector2(x,y))), ar = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({color:0x1d4ed8}));
+    ar.rotation.x = -Math.PI/2; g.add(ar); S3.add(g); label('N', -5 - 2.6*Math.sin(nr), -12 + 2.6*Math.cos(nr), 1.4); }
+  // lumières : soleil au sud, assez haut
+  S3.add(new THREE.HemisphereLight(0xffffff, 0x8a9a7a, .65));
+  const sun = new THREE.DirectionalLight(0xfff4e0, .75); sun.position.set(28*Math.sin(NORTH*Math.PI/180), 30, -28*Math.cos(NORTH*Math.PI/180)); // soleil de midi, plein sud vrai sun.target.position.set(4, 0, 4); sun.castShadow = true;
+  Object.assign(sun.shadow.camera, {left:-30, right:30, top:30, bottom:-30, near:1, far:90}); sun.shadow.mapSize.set(2048, 2048); S3.add(sun, sun.target);
+  T3.scene?.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); }); T3.scene = S3; camTo(T3.view || 'maison');
+}
+function camTo(k){
+  const P = {maison:[[-2, 13, -11],[4.7, 0, 4.2]], terrain:[[-24, 36, 38],[6, 0, 1]], dessus:[[6.5, 55, 3.75],[6.5, 0, 3.8]]}[k];
+  T3.view = k; T3.cam.position.set(...P[0]); T3.ctl.target.set(...P[1]); T3.cam.up.set(0, 1, 0); T3.ctl.update(); T3.draw();
+}
+
+svg.addEventListener('wheel', e => { e.preventDefault(); const p = toM(e); zoom(e.deltaY > 0 ? 1.1 : 1/1.1, p.x*100, p.y*100); }, {passive:false});
+
+let drag = null;
+svg.addEventListener('pointerdown', e => {
+  const p = toM(e);
+  if (mode === 'meubles') {
+    const g = e.target.closest('[data-i]'); svg.setPointerCapture(e.pointerId);
+    if (g) { const i = +g.dataset.i, it = V().items[i]; drag = {kind:'item', i, dx:p.x-it.cx, dy:p.y-it.cy, moved:false}; if (sel !== i) { sel = i; render(); selPanel(); } }
+    else drag = {kind:'pan', sx:e.clientX, sy:e.clientY, v:{...view}, moved:false};
+    return;
+  }
+  if (mode === 'murs') {
+    const t = e.target;
+    if (t.dataset.w) { const v = V(), k = v.demol.indexOf(t.dataset.w); k < 0 ? v.demol.push(t.dataset.w) : v.demol.splice(k, 1); changed(); render(); travaux(); }
+    else if (t.dataset.n) { V().neu.splice(+t.dataset.n, 1); changed(); render(); travaux(); }
+    return;
+  }
+  const q = {x:snap(p.x), y:snap(p.y)};
+  if (!p0) { p0 = q; render(); return; }
+  if (mode === 'mesure') meas.push([c(p0.x), c(p0.y), c(q.x), c(q.y)]);
+  else { // cloison orthogonale de 7 cm centrée sur le tracé
+    const H = Math.abs(q.x-p0.x) >= Math.abs(q.y-p0.y);
+    const w = H ? {x0:Math.min(p0.x,q.x), x1:Math.max(p0.x,q.x), y0:p0.y-.035, y1:p0.y+.035} : {y0:Math.min(p0.y,q.y), y1:Math.max(p0.y,q.y), x0:p0.x-.035, x1:p0.x+.035};
+    if (wallLen(w) >= .1) { V().neu.push(w); changed(); travaux(); }
+  }
+  p0 = null; render();
+});
+svg.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (drag.kind === 'pan') {
+    const s = view.w / svg.clientWidth, dx = (e.clientX-drag.sx)*s, dy = (e.clientY-drag.sy)*s;
+    if (Math.abs(dx)+Math.abs(dy) > 3) drag.moved = true;
+    view = {...drag.v, x:drag.v.x-dx, y:drag.v.y-dy}; setView(); return;
+  }
+  const p = toM(e), it = V().items[drag.i];
+  it.cx = snap(p.x-drag.dx, .01); it.cy = snap(p.y-drag.dy, .01); drag.moved = true;
+  const g = svg.querySelector(`[data-i="${drag.i}"]`); if (g) g.setAttribute('transform', `translate(${c(it.cx)} ${c(it.cy)})`);
+});
+const endDrag = () => { if (!drag) return; if (drag.kind === 'pan' && !drag.moved && sel >= 0) { sel = -1; render(); selPanel(); } if (drag.kind === 'item' && drag.moved) changed(); drag = null; };
+svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag);
+
+// ---------- Panneau meubles ----------
+$('cat').innerHTML = CAT.map(([t,n,w,h],k) => `<button class="btn" data-k="${k}">${esc(n)}<small>${Math.round(w*100)} × ${Math.round(h*100)} cm</small></button>`).join('');
+$('cat').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  const [type,n,w,h] = CAT[+b.dataset.k], v = V();
+  v.items.push({type, n, w, h, r:0, cx:snap((view.x+view.w/2)/100), cy:snap((view.y+view.h/2)/100)});
+  sel = v.items.length-1; changed(); render(); selPanel();
+});
+function selPanel(){
+  const it = V().items[sel], box = $('selbox');
+  if (!it) { box.innerHTML = '<p class="note" style="margin-top:0">Touchez un meuble sur le plan pour le modifier.</p>'; return; }
+  box.innerHTML = `<h3>Meuble sélectionné</h3>
+    <label class="f">Nom<input type="text" id="s-n" value="${esc(it.n)}"></label>
+    <div class="g2" style="margin-top:8px"><label class="f">Largeur (cm)<input type="number" id="s-w" min="10" step="5" value="${Math.round(it.w*100)}"></label><label class="f">Profondeur (cm)<input type="number" id="s-h" min="10" step="5" value="${Math.round(it.h*100)}"></label></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="s-rot">Pivoter 90°</button><button class="btn" id="s-dup">Dupliquer</button><button class="btn dan" id="s-del">Supprimer</button></div>`;
+  $('s-n').addEventListener('input', e => { it.n = e.target.value.slice(0, 40); changed(); render(); });
+  $('s-w').addEventListener('change', e => { it.w = Math.max(.1, (+e.target.value || 10)/100); changed(); render(); });
+  $('s-h').addEventListener('change', e => { it.h = Math.max(.1, (+e.target.value || 10)/100); changed(); render(); });
+  $('s-rot').addEventListener('click', () => { it.r = (it.r + 90) % 360; changed(); render(); });
+  $('s-dup').addEventListener('click', () => { const v = V(); v.items.push({...it, cx:it.cx+.3, cy:it.cy+.3}); sel = v.items.length-1; changed(); render(); selPanel(); });
+  $('s-del').addEventListener('click', () => { V().items.splice(sel, 1); sel = -1; changed(); render(); selPanel(); });
+}
+
+$('surf').innerHTML = ROOMS.map(r => `<tr><td>${r.n}</td><td class="r">${fr(r.s)}</td><td class="r">${r.f ? fr(r.f) : '—'}</td><td class="r">${r.a == null ? '—' : typeof r.a === 'number' ? fr(r.a) : r.a}</td></tr>`).join('')
+  + (() => { const hab = ROOMS.filter(r => r.id !== 'garage'); return `<tr><td><b>Total habitable</b></td><td class="r"><b>${fr(hab.reduce((s,r) => s + r.s, 0))}</b></td><td class="r">${fr(hab.reduce((s,r) => s + (r.f||0), 0))}</td><td class="r">DPE ${fr(DPE_SURF)}</td></tr>`; })();
+
+// ---------- Variantes ----------
+function varsUI(){
+  $('v-sel').innerHTML = S.vars.map(v => `<option value="${esc(v.id)}"${v.id === S.cur ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
+  $('v-del').disabled = S.vars.length < 2;
+}
+function switchTo(id){ S.cur = id; sel = -1; changed(); varsUI(); render(); selPanel(); travaux(); }
+$('v-sel').addEventListener('change', e => switchTo(e.target.value));
+$('v-new').addEventListener('click', () => { const v = JSON.parse(JSON.stringify(V())); v.id = 'v'+Date.now().toString(36); v.name = V().name + ' (copie)'; S.vars.push(v); switchTo(v.id); });
+$('v-reset').addEventListener('click', () => { const v = V(), f = fresh(v.name); Object.assign(v, {demol:[], neu:[], items:f.items}); sel = -1; changed(); render(); selPanel(); travaux(); });
+let delArm = false;
+$('v-del').addEventListener('click', e => { // double appui pour confirmer : confirm() est bloqué dans le cadre
+  if (S.vars.length < 2) return;
+  if (!delArm) { delArm = true; e.currentTarget.textContent = 'Confirmer la suppression'; setTimeout(() => { delArm = false; $('v-del').textContent = 'Supprimer'; }, 3000); return; }
+  delArm = false; e.currentTarget.textContent = 'Supprimer'; S.vars = S.vars.filter(v => v.id !== S.cur); switchTo(S.vars[0].id);
+});
+$('v-ren').addEventListener('click', () => { $('v-name-row').hidden = false; $('v-name').value = V().name; $('v-name').focus(); });
+$('v-name-ok').addEventListener('click', () => { const n = $('v-name').value.trim().slice(0, 50); if (n) { V().name = n; changed(); varsUI(); } $('v-name-row').hidden = true; });
+
+/*FIN<*/// ---------- Travaux ----------
+function roomCost(r){
+  const cfg = V().rooms[r.id] || {}, pu = S.pu;
+  const murs = polyPerim(r.p) * pu.hsp * .85, plafond = r.s;
+  const peint = cfg.paint ? (murs + plafond) * pu.peint : 0, sol = FLOORS[cfg.floor || ''][1] * r.s;
+  return {cfg, peint, sol, tot: peint + sol};
+}
+function wallsCost(){
+  const v = V(), hsp = S.pu.hsp;
+  const dm = WALLS.filter(w => v.demol.includes(w.id)).reduce((s,w) => s + wallLen(w), 0), nm = v.neu.reduce((s,w) => s + wallLen(w), 0);
+  return {dm, nm, demol: dm*hsp*S.pu.demol, cloison: nm*hsp*S.pu.cloison};
+}
+function travauxTotal(){
+  const v = V(), sub = ROOMS.reduce((s,r) => s + roomCost(r).tot, 0) + (({demol,cloison}) => demol + cloison)(wallsCost()) + v.extra.reduce((s,[,m]) => s + (+m || 0), 0);
+  return sub * (1 + S.pu.imprevu/100);
+}
+function travaux(){
+  const v = V();
+  $('t-rooms').innerHTML = ROOMS.filter(r => !r.small).map(r => { const k = roomCost(r); return `<tr><td>${r.n}<br><small style="color:var(--mute)">${fr(r.s,1)} m²</small></td>
+    <td><input type="checkbox" data-paint="${r.id}"${k.cfg.paint ? ' checked' : ''} aria-label="Peinture ${r.n}" style="width:22px;height:22px"></td>
+    <td><select data-floor="${r.id}" aria-label="Sol ${r.n}">${Object.entries(FLOORS).map(([key,[n]]) => `<option value="${key}"${(k.cfg.floor||'') === key ? ' selected' : ''}>${n}</option>`).join('')}</select></td>
+    <td class="r">${k.tot ? eur(k.tot) : '—'}</td></tr>`; }).join('');
+  const w = wallsCost();
+  $('t-walls').innerHTML = `<span>Démolition : ${fr(w.dm)} ml de cloison</span><b>${eur(w.demol)}</b><span>Nouvelles cloisons : ${fr(w.nm)} ml</span><b>${eur(w.cloison)}</b>`;
+  if (document.activeElement?.closest?.('#t-extra') == null) $('t-extra').innerHTML = v.extra.map(([n,m],k) => `<tr><td><input type="text" data-xn="${k}" value="${esc(n)}" aria-label="Libellé"></td><td style="width:110px"><input type="number" data-xm="${k}" value="${+m || 0}" step="100" aria-label="Montant"></td><td style="width:44px"><button class="btn dan" data-xd="${k}" aria-label="Supprimer la ligne" style="min-width:40px;text-align:center">×</button></td></tr>`).join('');
+  $('t-total').textContent = eur(travauxTotal());
+  budget();
+}
+$('t-rooms').addEventListener('change', e => {
+  const t = e.target, id = t.dataset.paint || t.dataset.floor, v = V(); if (!id) return;
+  v.rooms[id] = v.rooms[id] || {}; if (t.dataset.paint) v.rooms[id].paint = t.checked; else v.rooms[id].floor = t.value;
+  changed(); travaux();
+});
+$('t-extra').addEventListener('input', e => { const t = e.target, v = V();
+  if (t.dataset.xn) v.extra[+t.dataset.xn][0] = t.value.slice(0, 80); if (t.dataset.xm) v.extra[+t.dataset.xm][1] = +t.value || 0; changed(); travaux(); });
+$('t-extra').addEventListener('click', e => { const b = e.target.closest('[data-xd]'); if (!b) return; V().extra.splice(+b.dataset.xd, 1); changed(); b.blur(); travaux(); });
+$('x-add').addEventListener('click', () => { V().extra.push(['Nouveau poste', 0]); changed(); travaux(); });
+const PU = [['demol','Démolition cloison (€/m²)'],['cloison','Cloison placo (€/m²)'],['peint','Peinture (€/m²)'],['hsp','Hauteur sous plafond (m)'],['imprevu','Imprévus (%)']];
+$('t-pu').innerHTML = PU.map(([k,l]) => `<label class="f">${l}<input type="number" data-pu="${k}" step="${k === 'hsp' ? .05 : 1}" value="${S.pu[k]}"></label>`).join('')
+  + Object.entries(FLOORS).filter(([k]) => k).map(([k,[n,p]]) => `<label class="f">${n} (€/m²)<input type="number" data-fl="${k}" step="5" value="${S.pu['f_'+k] ?? p}"></label>`).join('');
+Object.keys(FLOORS).forEach(k => { if (k && S.pu['f_'+k] != null) FLOORS[k][1] = S.pu['f_'+k]; });
+$('t-pu').addEventListener('input', e => { const t = e.target;
+  if (t.dataset.pu) S.pu[t.dataset.pu] = +t.value || 0; if (t.dataset.fl) { S.pu['f_'+t.dataset.fl] = +t.value || 0; FLOORS[t.dataset.fl][1] = +t.value || 0; }
+  changed(); travaux(); });
+
+// ---------- Budget ----------
+const B1 = [['net','Prix hors frais d\'agence (€)',1000],['hon','Frais d\'agence (€)',100],['notaire','Frais de notaire (%)',.1]];
+const B2 = [['garantie','Garantie + dossier (€)',100],['revenus','Revenus nets du foyer (€/mois)',100]];
+const SL = [['apport','Apport (€)',0,200000,1000],['taux','Taux nominal (%)',1,6,.05],['assur','Assurance (%/an)',0,1,.01],['duree','Durée (ans)',10,30,1]];
+$('b-sl').innerHTML = SL.map(([k,l,mi,ma,st]) => `<div class="sl"><label for="sl-${k}">${l}</label><input type="range" id="sl-${k}" data-b="${k}" min="${mi}" max="${ma}" step="${st}" value="${S.budget[k]}"><input type="number" data-b="${k}" step="${st}" value="${S.budget[k]}" aria-label="${l}"></div>`).join('');
+const binp = list => list.map(([k,l,st]) => `<label class="f">${l}<input type="number" data-b="${k}" step="${st}" value="${S.budget[k]}"></label>`).join('');
+$('b-in1').innerHTML = binp(B1); $('b-in2').innerHTML = binp(B2);
+document.querySelectorAll('[data-b]').forEach(i => i.addEventListener('input', () => { const k = i.dataset.b; S.budget[k] = +i.value || 0;
+  document.querySelectorAll(`[data-b="${k}"]`).forEach(o => { if (o !== i) o.value = i.value; }); changed(); budget(); if (k === 'apport') flTotals(); }));
+$('b-trav').checked = S.budget.trav; $('b-trav').addEventListener('change', e => { S.budget.trav = e.target.checked; changed(); budget(); });
+function budget(){
+  const b = S.budget, prix = b.net + b.hon, notaire = b.net * b.notaire/100, trav = b.trav ? travauxTotal() : 0;
+  const total = prix + notaire + trav + b.garantie, emprunt = Math.max(0, total - b.apport);
+  const m = mensualite(emprunt, b.taux, b.duree), ass = emprunt * b.assur/100/12, mt = m + ass;
+  const cout = (m*b.duree*12 - emprunt) + ass*b.duree*12, charges = 1346/12 + 218;
+  $('b-mens').textContent = eur(mt);
+  $('b-out').innerHTML = [['Prix d\'achat (frais d\'agence inclus)',eur(prix)],['Frais de notaire estimés',eur(notaire)],['Travaux', b.trav ? eur(trav) : 'non inclus'],['Garantie + dossier',eur(b.garantie)],
+    ['<b style="text-align:left">Coût total du projet</b>','<b>'+eur(total)+'</b>'],['Montant emprunté',eur(emprunt)],['Mensualité hors assurance',eur(m)],['Assurance',eur(ass)+'/mois'],['Coût total du crédit',eur(cout)],
+    ['Taxe foncière + électricité',eur(charges)+'/mois'],['<b style="text-align:left">Logement tout compris</b>','<b>'+eur(mt+charges)+'/mois</b>'],
+    ['Taux d\'endettement (max 35 %)', b.revenus > 0 ? fr(mt/b.revenus*100,1)+' %' : 'saisir les revenus']].map(([k,v]) => `<span>${k}</span><b>${v}</b>`).join('');
+}
+
+// ---------- Finances ----------
+const sum = a => a.reduce((s, r) => s + (+r[1] || 0), 0);
+const getPath = path => path.split('.').reduce((o, k) => o[k], S.fin);
+const FL = { // colonnes : [index, type, placeholder]
+  money: [[0,'text','Source'],[1,'number','€']],
+};
+function flRender(tb){
+  const path = tb.dataset.fl, arr = getPath(path), tr = path === 'travaux';
+  const num = (r, i, k, l) => `<label class="f">${l}<input type="number" step="any" data-i="${i}" data-k="${k}" value="${esc(r[k] ?? '')}"></label>`;
+  if (tr) tb.innerHTML = arr.map((r, i) => `<tr><td><div class="tc"><div class="row" style="margin:0;flex-wrap:nowrap"><input type="text" data-i="${i}" data-k="0" value="${esc(r[0])}" placeholder="Poste" aria-label="Poste"><button class="btn dan x" data-del="${i}" aria-label="Supprimer">×</button></div>`
+    + `<input class="sub" type="text" data-i="${i}" data-k="1" value="${esc(r[1])}" placeholder="note" aria-label="Note"><div class="g3">${num(r,i,2,'Bas (€)')}${num(r,i,3,'Haut (€)')}${num(r,i,4,'Budget (€)')}</div></div></td></tr>`).join('');
+  else tb.innerHTML = arr.map((r, i) => `<tr>${FL.money.map(([k,t,ph]) => `<td${t === 'number' ? ' class="n"' : ''}><input type="${t}" data-i="${i}" data-k="${k}" value="${esc(r[k] ?? '')}" placeholder="${ph}" aria-label="${ph}"${t === 'number' ? ' step="any"' : ''}></td>`).join('')}<td style="width:40px"><button class="btn dan x" data-del="${i}" aria-label="Supprimer">×</button></td></tr>`).join('');
+  tb.innerHTML += `<tr><td colspan="${tr ? 1 : 3}"><button class="btn" data-add="1">+ Ajouter une ligne</button><span style="float:right;font-weight:600;padding-top:10px" class="tot"></span></td></tr>`;
+  flTotals();
+}
+function flTotals(){
+  const f = S.fin, ap = sum(f.apport.plr) + sum(f.apport.mnv), se = sum(f.secours.plr) + sum(f.secours.mnv), used = S.budget.apport;
+  document.querySelectorAll('tbody[data-fl]').forEach(tb => { const a = getPath(tb.dataset.fl), t = tb.querySelector('.tot'); if (!t) return;
+    t.textContent = tb.dataset.fl === 'travaux' ? `${eur(a.reduce((s,r) => s + (+r[2]||0), 0))} – ${eur(a.reduce((s,r) => s + (+r[3]||0), 0))}` : 'Total ' + eur(sum(a)); });
+  $('f-dispo').textContent = eur(ap);
+  $('f-dispo-l').textContent = `apport disponible théorique · prévu au budget : ${eur(used)} · reste ${eur(ap - used)}`;
+  $('f-sec').innerHTML = `<span>Épargne de secours</span><b>${eur(se)}</b><span>Reste d'apport non utilisé</span><b>${eur(ap - used)}</b><span>Épargne totale après achat</span><b>${eur(se + ap - used)}</b>`;
+  const tb = f.travaux.reduce((s,r) => s + (+r[2]||0), 0), th = f.travaux.reduce((s,r) => s + (+r[3]||0), 0), bu = f.travaux.reduce((s,r) => s + (+r[4]||0), 0);
+  $('f-trav').innerHTML = `<span>Fourchette</span><b>${eur(tb)} – ${eur(th)}</b><span>Budget fixé</span><b>${bu ? eur(bu) : '—'}</b>`;
+}
+document.querySelectorAll('tbody[data-fl]').forEach(tb => {
+  flRender(tb);
+  tb.addEventListener('input', e => { const t = e.target; if (t.dataset.i == null) return; const r = getPath(tb.dataset.fl)[+t.dataset.i], k = +t.dataset.k;
+    r[k] = t.type === 'number' ? (+t.value || 0) : t.value.slice(0, 80); changed(); flTotals(); });
+  tb.addEventListener('click', e => { const a = getPath(tb.dataset.fl);
+    if (e.target.closest('[data-del]')) { a.splice(+e.target.closest('[data-del]').dataset.del, 1); changed(); flRender(tb); }
+    else if (e.target.closest('[data-add]')) { a.push(tb.dataset.fl === 'travaux' ? ['', '', 0, 0, 0] : ['', 0]); changed(); flRender(tb); } });
+});
+document.querySelectorAll('[data-sal]').forEach(i => { i.value = S.fin.sal[i.dataset.sal] || ''; i.addEventListener('input', () => { S.fin.sal[i.dataset.sal] = +i.value || 0; changed(); }); });
+document.querySelectorAll('[data-co]').forEach(i => { const k = i.dataset.co; i.value = S.fin.courtier[k] || (k === 'notes' ? '' : '');
+  i.addEventListener('input', () => { S.fin.courtier[k] = k === 'notes' ? i.value.slice(0, 4000) : (+i.value || 0); changed(); }); });
+function setBudget(k, v){ S.budget[k] = v; document.querySelectorAll(`[data-b="${k}"]`).forEach(o => o.value = v); }
+$('f-report').addEventListener('click', () => { setBudget('apport', Math.round(sum(S.fin.apport.plr) + sum(S.fin.apport.mnv))); changed(); budget(); flTotals(); });
+$('co-apply').addEventListener('click', () => { const c_ = S.fin.courtier;
+  if (c_.taux) setBudget('taux', c_.taux); if (c_.assur) setBudget('assur', c_.assur); if (c_.duree) setBudget('duree', c_.duree);
+  if (c_.frais) setBudget('garantie', 3500 + c_.frais); changed(); budget(); });
+
+/*FIN>*/// ---------- Onglets, synchro, partage ----------
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === t));
+  document.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.pane !== t.dataset.tab);
+}));
+function syncLabel(){ const s = $('sync'); s.textContent = !enLigne ? 'Hors launcher : gardé sur cet appareil' : dirty ? 'Enregistrement…' : 'Enregistré sur le Pi'; s.classList.toggle('dirty', dirty || !enLigne); }
+$('save').addEventListener('click', () => { clearTimeout(saveT); sauver(); });
+document.addEventListener('visibilitychange', async () => { // retour sur la page : reprend la version de l'autre appareil si elle est plus récente
+  if (document.hidden || dirty || !enLigne) return;
+  try { const d = await (await fetch('/api/maison', {cache:'no-store'})).json(); if ((d.rev || 0) > (S.rev || 0)) location.reload(); } catch (e) {}
+});
+$('exp').addEventListener('click', async () => { const t = JSON.stringify(S); $('io').value = t; try { await navigator.clipboard.writeText(t); $('save-msg').textContent = 'Export copié.'; } catch (e) { $('io').select(); } });
+$('imp').addEventListener('click', async () => {
+  try { const d = JSON.parse($('io').value); if (!Array.isArray(d.vars) || !d.vars.length || !d.pu) throw 0;
+    S = {...d, rev:S.rev || 0}; await sauver(); location.reload(); }
+  catch (e) { $('save-msg').textContent = 'Import impossible : collez un export complet.'; }
+});
+
+setView(); setMode('meubles'); varsUI(); selPanel(); travaux(); syncLabel();
+})();
+</script>
+</body>
+</html>

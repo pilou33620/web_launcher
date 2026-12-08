@@ -32,6 +32,10 @@ const PUBLIC: [&str; 2] = ["/connexion.html", "/js/connexion.js"];
 /// Posés par Caddy ou Tailscale Funnel : une requête qui les porte vient d'Internet, pas de ce poste.
 pub const ENTETES_PROXY: [&str; 6] = ["X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP", "Tailscale-Funnel-Request"];
 const CORPS_MAX: usize = 8192;
+/// État de la page Maison (variantes, meubles, budget) : un seul document JSON, plus gros que les autres requêtes.
+const CORPS_MAISON: usize = 1 << 20;
+const MAISON: &str = "maison.local.json"; // sur le Pi seulement (dépôt public)
+static VERROU_MAISON: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const LOT_CONSOLE: u64 = 64 * 1024;
 /// Affichés par le launcher, en lecture seule.
 const DOSSIERS_VUS: [(&str, &str); 2] = [("/api/temp", "temp"), ("/api/securite", "rpi_securite")];
@@ -393,12 +397,13 @@ fn get_brut(r: &Requete, app: &App, vue: &Vue) -> Reponse {
         }
         "/api/andy/pesees" => return Reponse::json(200, &json!({ "pesees": app.andy.lire() })),
         "/api/andy/evenements" => return Reponse::json(200, &json!({ "evenements": app.andy.lire_evenements() })),
+        "/api/maison" => return Reponse::json(200, &lire_maison(app)),
         _ => {}
     }
     if chemin.starts_with("/api/") {
         return erreur(404, "route inconnue");
     }
-    let permis = ["/", "/index.html", "/console.html", "/andy.html"].contains(&chemin.as_str())
+    let permis = ["/", "/index.html", "/console.html", "/andy.html", "/maison.html"].contains(&chemin.as_str())
         || ["/css/", "/js/", "/icones/"].iter().any(|p| chemin.starts_with(p));
     if !permis {
         return Reponse::texte(404, "introuvable");
@@ -463,7 +468,8 @@ fn post_brut(r: &mut Requete, app: &App) -> Reponse {
     if r.entete("X-Launcher") != Some("1") {
         return erreur(403, "requête refusée");
     }
-    let corps = match r.lire_corps(CORPS_MAX) {
+    let limite = if r.chemin().trim_matches('/') == "api/maison" { CORPS_MAISON } else { CORPS_MAX };
+    let corps = match r.lire_corps(limite) {
         Ok(c) => c,
         Err(ErreurCorps::TropGrand) => return erreur(413, "requête trop grande"),
         Err(_) => return erreur(400, "requête illisible"),
@@ -506,6 +512,7 @@ fn post_connecte(app: &App, vue: &Vue, m: &[&str], corps: &[u8], qui: &str) -> R
         ["api", "andy", genre @ ("pesees" | "evenements"), reste @ ..] if reste.len() <= 1 => {
             Ok(pesee(app, reste.first().copied().filter(|a| !a.is_empty()).unwrap_or("ajouter"), corps, genre))
         }
+        ["api", "maison"] => Ok(ecrire_maison(app, corps)),
         ["api", "claude", action @ ("activer" | "redemarrer" | "eteindre" | "allumer" | "confiance")] => Ok(actions_claude(app, action, corps, qui)),
         ["api", "comptes", action] => Ok(comptes(app, vue, action, corps)),
         ["api", "outils", id, "reglages"] => {
@@ -572,6 +579,29 @@ fn relancer_bientot(app: &App) {
         std::thread::sleep(Duration::from_millis(800));
         relancer();
     });
+}
+
+fn fichier_maison(app: &App) -> std::path::PathBuf {
+    app.andy.racine.join(MAISON) // racine du launcher, comme andy.local.json
+}
+
+/// L'état de la page Maison ({} tant que rien n'a été enregistré).
+fn lire_maison(app: &App) -> Value {
+    let _v = crate::tenir(&VERROU_MAISON);
+    std::fs::read(fichier_maison(app)).ok().and_then(|o| serde_json::from_slice::<Value>(&o).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
+}
+
+/// Remplace l'état de la page Maison : un objet JSON avec au moins une variante.
+fn ecrire_maison(app: &App, corps: &[u8]) -> Reponse {
+    let Some(d) = objet(corps) else { return erreur(400, "état illisible") };
+    if !d.get("vars").and_then(Value::as_array).is_some_and(|v| !v.is_empty()) {
+        return erreur(400, "état sans variante");
+    }
+    let _v = crate::tenir(&VERROU_MAISON);
+    match crate::ecrire_atomique(&fichier_maison(app), corps, true) {
+        Ok(()) => ok(),
+        Err(e) => erreur(500, &format!("écriture impossible : {}", e)),
+    }
 }
 
 fn connexion(app: &App, vue: &Vue, corps: &[u8]) -> Reponse {

@@ -180,6 +180,21 @@ type, courbe de poids, export JSON.
   dans `/css/` ni `/icones/`, qui sont publics.
 - Les pesées vont de la naissance d'Andy (30/11/2025) à aujourd'hui, de 0,5 à 100 kg.
 
+## Maison
+
+**Maison** (en haut de la page, `/maison.html`) est l'atelier de la maison de Cestas : plan 2D aux
+vraies dimensions (scan LiDAR recoupé avec le DPE), vue 3D avec le terrain, meubles et cloisons à
+déplacer, variantes, chiffrage des travaux, budget et prêt, finances, diagnostics.
+
+- Tout ce qui est saisi (variantes, meubles, budget, finances) est enregistré tout seul sur le Pi,
+  dans `maison.local.json` (ignoré par git : le dépôt est public). On le retrouve identique depuis
+  `launcher.local`, l'IP ou Tailscale, sur tous les appareils.
+- Le dépôt ne contient aucun montant personnel : au premier lancement, la page part des valeurs de
+  l'annonce. Pour reprendre ses données : copier `maison.local.json` à la racine du launcher, ou
+  coller un export dans l'onglet Variantes puis **Importer**.
+- La vue 3D charge three.js depuis cdn.jsdelivr.net : il faut internet sur l'appareil.
+- **Sécurité** : réservé aux comptes du launcher (page et données).
+
 ## Particularités des outils
 
 **Outils en Python ou en Rust** : rien à changer dans le catalogue quand un outil passe de

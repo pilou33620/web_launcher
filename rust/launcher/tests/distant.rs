@@ -31,14 +31,15 @@ fn connexion_exigee_partout() {
     assert_eq!(get(port, "/api/etat", &[]).code, 401);
     assert_eq!(post(port, "/api/comptes/ajouter", r#"{"login":"x","mot_de_passe":"123456789012"}"#, None).code, 401);
     assert_eq!(get(port, "/", &[]).code, 302);
-    for c in ["/api/temp", "/api/temp/fichier?chemin=notes.txt", "/api/andy/donnees", "/api/andy/pesees"] {
+    for c in ["/api/temp", "/api/temp/fichier?chemin=notes.txt", "/api/andy/donnees", "/api/andy/pesees", "/api/maison"] {
         assert_eq!(get(port, c, &[]).code, 401, "{c}");
     }
-    for c in ["/andy.html", "/js/andy.js", "/console.html"] {
+    for c in ["/andy.html", "/js/andy.js", "/console.html", "/maison.html"] {
         assert_eq!(get(port, c, &[]).code, 302, "{c}");
     }
     assert_eq!(post(port, "/api/andy/pesees", r#"{"date": "2026-01-01", "poids": 5}"#, None).code, 401);
     assert_eq!(post(port, "/api/andy/pesees/supprimer", r#"{"id": "x"}"#, None).code, 401);
+    assert_eq!(post(port, "/api/maison", r#"{"vars": [{"id": "v1"}]}"#, None).code, 401);
     assert_eq!(post(port, "/api/outils/x/demarrer", "", None).code, 401);
     assert_eq!(get(port, "/connexion.html", &[]).code, 200);
     assert_eq!(get(port, "/js/connexion.js", &[]).code, 200);
