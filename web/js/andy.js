@@ -230,7 +230,24 @@
       s += '<text class="val" x="' + x.toFixed(1) + '" y="' + (y - 9).toFixed(1) + '" text-anchor="' + (i === pts.length - 1 ? "end" : "middle") + '">' + String(p.poids).replace(".", ",") + "</text>";
       s += '<text x="' + x.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle">' + fmt(p.date).slice(0, 5) + "</text>";
     });
-    document.getElementById("courbe").innerHTML = s + "</svg>";
+    s += '<g class="survol" visibility="hidden"><line y1="' + haut + '" y2="' + (H - bas) + '"/><circle r="6"/><text y="11" text-anchor="middle"></text></g>';
+    var boite = document.getElementById("courbe");
+    boite.innerHTML = s + "</svg>";
+    // survol (ou doigt posé) : la pesée la plus proche, avec sa date et son poids
+    var svg = boite.querySelector("svg"), sv = svg.querySelector(".survol"), el = sv.children;
+    var xs = pts.map(function (p) { return X(d(p.date).getTime()); });
+    function montrer(ev) {
+      var r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W, i = 0;
+      xs.forEach(function (v, k) { if (Math.abs(v - x) < Math.abs(xs[i] - x)) i = k; });
+      el[0].setAttribute("x1", xs[i]); el[0].setAttribute("x2", xs[i]);
+      el[1].setAttribute("cx", xs[i]); el[1].setAttribute("cy", Y(pts[i].poids));
+      el[2].setAttribute("x", Math.min(Math.max(xs[i], g + 50), W - droite - 50));
+      el[2].textContent = fmt(pts[i].date) + " : " + String(pts[i].poids).replace(".", ",") + " kg";
+      sv.setAttribute("visibility", "visible");
+    }
+    svg.addEventListener("pointermove", montrer);
+    svg.addEventListener("pointerdown", montrer);
+    svg.addEventListener("pointerleave", function (ev) { if (ev.pointerType === "mouse") sv.setAttribute("visibility", "hidden"); });
   }
 
   /* ===== Interactions ===== */
