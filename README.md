@@ -21,6 +21,7 @@ Depuis n'importe quel appareil du réseau local : **http://launcher.local**
 | Ferme Val Vert | [web_ferme](https://github.com/pilou33620/web_ferme) | 8799 | `~/Documents/web_ferme` |
 | Royaumes des Rives | [web_royaumes](https://github.com/pilou33620/web_royaumes) | 8800 | `~/Documents/web_royaumes` (Rust : exécutable compilé ou téléchargé par `binaires.sh`) |
 | Tower Défense | [web_defense](https://github.com/pilou33620/web_defense) | 8801 | `~/Documents/web_defense` |
+| Web Game | [web_game](https://github.com/pilou33620/web_game) | 8803 | `~/Documents/web_game` (launcher de jeux, un jeu par dossier) |
 | ThemeHospital | [web_theme_H](https://github.com/pilou33620/web_theme_H) | 8791 | `~/Documents/web_theme_H` (dépendances : `sh raspberry/installer.sh --dependances`, demande sudo) |
 
 Une autre app d'un dépôt `https://github.com/pilou33620/…` s'ajoute depuis **Réglages › Ajouter une app** :

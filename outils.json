@@ -217,6 +217,19 @@
       "port": 8801,
       "commande": ["sh", "demarrer_WEB_DEFENSE.sh", "--local", "--port", "{port}", "--sans-navigateur", "--sans-maj"],
       "delai_arret": 15
+    },
+    {
+      "id": "web_game",
+      "nom": "Web",
+      "suffixe": "Game",
+      "description": "Launcher de jeux : un jeu par dossier",
+      "accent": "#8b5cf6",
+      "icone": "manette",
+      "depot": "https://github.com/pilou33620/web_game.git",
+      "dossiers": ["web_game"],
+      "port": 8803,
+      "commande": ["sh", "demarrer_WEB_GAME.sh", "--local", "--port", "{port}"],
+      "delai_arret": 5
     }
   ]
 }
