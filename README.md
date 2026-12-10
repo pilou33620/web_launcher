@@ -202,6 +202,11 @@ choix du modèle, état (chargé en mémoire / en veille / LM Studio injoignable
 - Mesures du Mac sur la carte (et résumées dans le panneau) : RAM, swap et pression mémoire, CPU et GPU
   (utilisation, watts, °C), consommation totale, ventilateur. Lues toutes les 3 s par `macmon`
   (`brew install macmon`, sans sudo, Apple Silicon) via `/api/llm/mac` ; sans macmon, les lignes n'apparaissent pas.
+- Pièces jointes (bouton 📎 du panneau) : **photos** (réduites à 1568 px en JPEG par la page, pour un modèle
+  « Vision » comme Bonsai) et **fichiers texte** (txt, md, csv, json, code… 200 Ko au plus, collés dans la question).
+  Pas de PDF ni de Word. Le serveur n'accepte que des images en `data:` (rien à aller chercher sur le réseau) ;
+  la conversation peut peser jusqu'à 16 Mo, seulement après connexion. Sans place sur l'appareil, la
+  conversation est gardée sans ses photos.
 - Réponse affichée d'un bloc (pas mot à mot) : compter quelques secondes à une minute avec un 27B.
 
 ## Maison

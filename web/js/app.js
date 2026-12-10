@@ -771,6 +771,53 @@ $("#grille").addEventListener("click", async (ev) => {
   await lireLlm();
 });
 
+/* Pièces jointes : photos réduites ici (moins de jetons, requête légère), fichiers texte lus ici. */
+const IMAGE_MAX = 1568;                 // côté le plus long, en pixels
+const TEXTE_MAX = 200 * 1024;           // par fichier
+let llmJoints = [];                     // { nom, image } ou { nom, texte }
+
+async function reduireImage(fichier) {
+  const img = await createImageBitmap(fichier);
+  const k = Math.min(1, IMAGE_MAX / Math.max(img.width, img.height));
+  const c = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
+function rendreJoints() {
+  $("#llm-joints").replaceChildren(...llmJoints.map((j, i) => {
+    const e = Object.assign(document.createElement("span"), { className: "llm-joint" });
+    if (j.image) e.append(Object.assign(document.createElement("img"), { src: j.image, alt: "" }));
+    const retirer = Object.assign(document.createElement("button"), { type: "button", textContent: "✕", title: "Retirer" });
+    retirer.setAttribute("aria-label", "Retirer " + j.nom);
+    retirer.onclick = () => { llmJoints.splice(i, 1); rendreJoints(); };
+    e.append(j.nom, retirer);
+    return e;
+  }));
+}
+
+$("#llm-fichiers").onchange = async (ev) => {
+  for (const f of ev.target.files) {
+    try {
+      if (f.type.startsWith("image/")) llmJoints.push({ nom: f.name, image: await reduireImage(f) });
+      else if (f.size > TEXTE_MAX) toast(`${f.name} : trop gros (200 Ko au plus pour un fichier texte)`, true);
+      else llmJoints.push({ nom: f.name, texte: await f.text() });
+    } catch (e) { toast(`${f.name} : illisible (${e.message})`, true); }
+  }
+  ev.target.value = "";
+  rendreJoints();
+};
+
+/* Garde la conversation sur l'appareil ; sans place (photos), la garde sans les photos. */
+function garderConversation() {
+  try { localStorage.setItem("llm_conversation", JSON.stringify(llmConversation)); }
+  catch (e) {
+    const sansPhotos = llmConversation.map((m) => Array.isArray(m.content)
+      ? { ...m, content: m.content.filter((p) => p.type === "text"), photosRetirees: true } : m);
+    try { localStorage.setItem("llm_conversation", JSON.stringify(sansPhotos)); } catch (e2) { localStorage.removeItem("llm_conversation"); }
+  }
+}
+
 function rendreConversation(attente) {
   const fil = $("#llm-fil");
   fil.replaceChildren();
@@ -784,7 +831,13 @@ function rendreConversation(attente) {
     fil.append(Object.assign(document.createElement("p"), { className: "vide", textContent: "Pose ta question en bas. La conversation reste sur cet appareil." }));
   }
   for (const m of llmConversation) {
-    const e = bulle(m.erreur ? "erreur" : m.role, m.content);
+    // message avec pièces jointes : on montre la question, les noms des fichiers et les photos
+    const e = bulle(m.erreur ? "erreur" : m.role, Array.isArray(m.content) ? (m.texte ?? "") : m.content);
+    for (const nom of m.fichiers || []) e.append(Object.assign(document.createElement("span"), { className: "fichier", textContent: "📄 " + nom }));
+    for (const p of Array.isArray(m.content) ? m.content : []) {
+      if (p.type === "image_url") e.append(Object.assign(document.createElement("img"), { src: p.image_url.url, alt: "Photo jointe" }));
+    }
+    if (m.photosRetirees) e.append(Object.assign(document.createElement("span"), { className: "fichier", textContent: "(photos non gardées sur cet appareil)" }));
     if (m.raisonnement) {
       const det = document.createElement("details");
       det.append(Object.assign(document.createElement("summary"), { textContent: "Raisonnement" }), m.raisonnement);
@@ -794,7 +847,7 @@ function rendreConversation(attente) {
   }
   if (attente) fil.append(bulle("assistant attente", "Le modèle réfléchit…"));
   fil.scrollTop = fil.scrollHeight;
-  localStorage.setItem("llm_conversation", JSON.stringify(llmConversation));
+  garderConversation();
 }
 
 function ouvrirLlm() {
@@ -808,8 +861,20 @@ function ouvrirLlm() {
 $("#llm-form").onsubmit = async (ev) => {
   ev.preventDefault();
   const q = $("#llm-question").value.trim(), m = llmModele();
-  if (!q || !m) return;
-  llmConversation.push({ role: "user", content: q });
+  if ((!q && !llmJoints.length) || !m) return;
+  const images = llmJoints.filter((j) => j.image), textes = llmJoints.filter((j) => !j.image);
+  if (images.length && m.capabilities && m.capabilities.vision === false) {
+    return toast(`${llmNom(m)} ne lit pas les images : choisis un modèle avec « Vision »`, true);
+  }
+  if (llmJoints.length) {
+    const texte = [q || "Voici des pièces jointes.", ...textes.map((j) => `Fichier « ${j.nom} » :\n\`\`\`\n${j.texte}\n\`\`\``)].join("\n\n");
+    const content = [{ type: "text", text: texte }, ...images.map((j) => ({ type: "image_url", image_url: { url: j.image } }))];
+    llmConversation.push({ role: "user", content, texte: q, fichiers: textes.map((j) => j.nom) });
+  } else {
+    llmConversation.push({ role: "user", content: q });
+  }
+  llmJoints = [];
+  rendreJoints();
   $("#llm-question").value = "";
   $("#llm-envoyer").disabled = true;
   rendreConversation(true);
@@ -828,7 +893,7 @@ $("#llm-form").onsubmit = async (ev) => {
 $("#llm-question").onkeydown = (ev) => {
   if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) $("#llm-form").requestSubmit();
 };
-$("#llm-nouvelle").onclick = () => { llmConversation = []; rendreConversation(false); };
+$("#llm-nouvelle").onclick = () => { llmConversation = []; llmJoints = []; rendreJoints(); rendreConversation(false); };
 $("#llm-fermer").onclick = () => $("#llm").close();
 
 $("#deconnexion").onclick = async () => {

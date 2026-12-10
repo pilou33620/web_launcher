@@ -116,8 +116,13 @@
     <button class="lien" id="llm-fermer">Fermer ✕</button>
   </div>
   <div id="llm-fil" aria-live="polite"></div>
+  <div id="llm-joints"></div>
   <form class="llm-saisie" id="llm-form">
-    <textarea id="llm-question" aria-label="Question" placeholder="Pose ta question… (⌘/Ctrl + Entrée pour envoyer)" required></textarea>
+    <label class="bouton secondaire llm-joindre" title="Joindre des photos ou des fichiers texte">📎
+      <input type="file" id="llm-fichiers" multiple hidden aria-label="Joindre des photos ou des fichiers texte"
+        accept="image/*,text/*,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.rs,.js,.ts,.html,.css,.sh,.sql,.ini,.toml">
+    </label>
+    <textarea id="llm-question" aria-label="Question" placeholder="Pose ta question…" title="⌘/Ctrl + Entrée pour envoyer"></textarea>
     <button class="bouton" id="llm-envoyer">Envoyer</button>
   </form>
 </dialog>

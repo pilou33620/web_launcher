@@ -34,6 +34,8 @@ pub const ENTETES_PROXY: [&str; 6] = ["X-Forwarded-For", "X-Forwarded-Host", "X-
 const CORPS_MAX: usize = 8192;
 /// État de la page Maison (variantes, meubles, budget) : un seul document JSON, plus gros que les autres requêtes.
 const CORPS_MAISON: usize = 1 << 20;
+/// Conversation avec le LLM : tout l'historique, photos jointes comprises (réduites par la page).
+const CORPS_LLM: usize = 16 << 20;
 const MAISON: &str = "maison.local.json"; // sur le Pi seulement (dépôt public)
 static VERROU_MAISON: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const LOT_CONSOLE: u64 = 64 * 1024;
@@ -478,7 +480,12 @@ fn post_brut(r: &mut Requete, app: &App) -> Reponse {
     if r.entete("X-Launcher") != Some("1") {
         return erreur(403, "requête refusée");
     }
-    let limite = if r.chemin().trim_matches('/') == "api/maison" { CORPS_MAISON } else { CORPS_MAX };
+    let limite = match r.chemin().trim_matches('/') {
+        "api/maison" => CORPS_MAISON,
+        // gros corps seulement après connexion : un inconnu ne fait pas lire 16 Mo au launcher
+        "api/llm/chat" if app.connecte(&Vue::de(r)).is_some() => CORPS_LLM,
+        _ => CORPS_MAX,
+    };
     let corps = match r.lire_corps(limite) {
         Ok(c) => c,
         Err(ErreurCorps::TropGrand) => return erreur(413, "requête trop grande"),

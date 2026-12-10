@@ -95,6 +95,31 @@ pub fn mesures() -> Result<Value, String> {
     Ok(v)
 }
 
+/// Le contenu d'un message, recopié s'il est permis : un texte non vide, ou une liste de parties
+/// « text » et « image_url ». Images seulement en data: (jointes par la page) : LM Studio ne va rien
+/// chercher sur le réseau.
+fn contenu_permis(v: &Value) -> Option<Value> {
+    if let Some(t) = v.as_str() {
+        return (!t.is_empty()).then(|| json!(t));
+    }
+    let mut parties = Vec::new();
+    for p in v.as_array()? {
+        match p.get("type").and_then(Value::as_str)? {
+            "text" => parties.push(json!({ "type": "text", "text": p.get("text")?.as_str()? })),
+            "image_url" => {
+                let url = p.get("image_url")?.get("url")?.as_str()?;
+                let image = ["png", "jpeg", "webp", "gif"].iter().any(|f| url.starts_with(&format!("data:image/{};base64,", f)));
+                if !image {
+                    return None;
+                }
+                parties.push(json!({ "type": "image_url", "image_url": { "url": url } }));
+            }
+            _ => return None,
+        }
+    }
+    (!parties.is_empty()).then(|| Value::Array(parties))
+}
+
 /// Le chemin et le corps envoyés à LM Studio pour une action de la page ; Err : demande refusée.
 /// Seuls les champs connus passent : la page ne choisit ni le chemin ni les options.
 pub fn demande(action: &str, d: &Map<String, Value>) -> Result<(&'static str, Value), String> {
@@ -113,10 +138,10 @@ pub fn demande(action: &str, d: &Map<String, Value>) -> Result<(&'static str, Va
             let mut messages = Vec::new();
             for m in liste.iter().rev().take(MAX_MESSAGES).rev() {
                 let role = texte(m.get("role"), "", 20);
-                let contenu = m.get("content").and_then(Value::as_str).unwrap_or("");
-                if !ROLES.contains(&role.as_str()) || contenu.is_empty() {
+                let contenu = m.get("content").and_then(contenu_permis);
+                let Some(contenu) = contenu.filter(|_| ROLES.contains(&role.as_str())) else {
                     return Err("message invalide".into());
-                }
+                };
                 messages.push(json!({ "role": role, "content": contenu }));
             }
             if messages.is_empty() {
@@ -152,6 +177,17 @@ mod essais {
         assert_eq!(v["stream"], json!(false));
         assert!(demande("chat", &obj(json!({"model": "a", "messages": [{"role": "tool", "content": "x"}]}))).is_err());
         assert!(demande("chat", &obj(json!({"model": "a", "messages": []}))).is_err());
+        let image = json!([{"type": "text", "text": "quoi ?"}, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAAA"}}]);
+        let (_, v) = demande("chat", &obj(json!({"model": "a", "messages": [{"role": "user", "content": image.clone()}]}))).unwrap();
+        assert_eq!(v["messages"][0]["content"], image);
+        for mauvais in [
+            json!([{"type": "image_url", "image_url": {"url": "http://exemple.fr/a.png"}}]),
+            json!([{"type": "image_url", "image_url": {"url": "data:text/html;base64,AAAA"}}]),
+            json!([{"type": "audio", "data": "x"}]),
+            json!([]),
+        ] {
+            assert!(demande("chat", &obj(json!({"model": "a", "messages": [{"role": "user", "content": mauvais}]}))).is_err());
+        }
     }
 
     #[test]
