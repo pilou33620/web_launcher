@@ -74,7 +74,9 @@ fn inodes_ecoute(port: u16) -> Vec<String> {
 pub fn pid_sur_port(port: u16) -> Option<i32> {
     let cibles: Vec<String> = inodes_ecoute(port).iter().map(|i| format!("socket:[{}]", i)).collect();
     if cibles.is_empty() {
-        return None;
+        // macOS : pas de /proc, on demande à lsof qui écoute sur ce port
+        let sortie = std::process::Command::new("lsof").args(["-nP", &format!("-iTCP:{}", port), "-sTCP:LISTEN", "-t"]).output().ok()?;
+        return String::from_utf8_lossy(&sortie.stdout).split_whitespace().next()?.parse().ok();
     }
     for e in std::fs::read_dir("/proc").ok()?.flatten() {
         let nom = e.file_name().to_string_lossy().into_owned();

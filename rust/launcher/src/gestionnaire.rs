@@ -49,7 +49,27 @@ pub enum Erreur {
     Valeur(String),
 }
 
-/// Heure de lancement d'un processus (Linux), pour un outil repris ; sinon maintenant.
+/// Sortie d'une commande système (repli macOS, où /proc n'existe pas).
+fn commande(prog: &str, args: &[&str]) -> String {
+    std::process::Command::new(prog).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+}
+
+/// Durée écoulée depuis le lancement d'un processus, via ps (`[[jj-]hh:]mm:ss`).
+fn age_ps(pid: i32) -> Option<f64> {
+    let t = commande("ps", &["-o", "etime=", "-p", &pid.to_string()]);
+    let t = t.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let (jours, hms) = t.split_once('-').map(|(j, r)| (j, r)).unwrap_or(("0", t));
+    let mut secs = 0.0;
+    for p in hms.split(':') {
+        secs = secs * 60.0 + p.parse::<f64>().ok()?;
+    }
+    Some(secs + jours.parse::<f64>().ok()? * 86400.0)
+}
+
+/// Heure de lancement d'un processus (Linux, ou macOS via ps), pour un outil repris ; sinon maintenant.
 fn heure_lancement(pid: i32) -> f64 {
     let lire = || -> Option<f64> {
         let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid)).ok()?;
@@ -58,7 +78,7 @@ fn heure_lancement(pid: i32) -> f64 {
         // shortcut: 100 tops par seconde (USER_HZ de Linux sur arm64 et x86) ; sysconf si un noyau diffère
         Some(boot + depart / 100.0)
     };
-    lire().unwrap_or_else(maintenant)
+    lire().or_else(|| age_ps(pid).map(|a| maintenant() - a)).unwrap_or_else(maintenant)
 }
 
 /// Secondes depuis l'allumage du Pi ; ailleurs, comme un Pi qui démarre.
@@ -329,7 +349,12 @@ fn nom_de(d: &Path) -> String {
 
 /// Le processus tourne-t-il dans le dossier de l'outil ? (un PID peut avoir été réutilisé)
 fn est_a_lui(o: &Outil, pid: i32) -> bool {
-    let Ok(cwd) = std::fs::canonicalize(format!("/proc/{}/cwd", pid)) else { return false };
+    let cwd = std::fs::canonicalize(format!("/proc/{}/cwd", pid)).ok().or_else(|| {
+        // macOS : dossier courant via lsof (ligne « n/chemin »)
+        let t = commande("lsof", &["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"]);
+        t.lines().find_map(|l| l.strip_prefix('n')).and_then(|c| std::fs::canonicalize(c).ok())
+    });
+    let Some(cwd) = cwd else { return false };
     let d = o.dossier();
     cwd.starts_with(std::fs::canonicalize(&d).unwrap_or(d))
 }
@@ -340,10 +365,9 @@ fn signal(pid: i32, sig: Signal) {
     }
     if sig == Signal::SIGKILL {
         // l'outil derrière son terminal (launcher --console) : il a sa propre session
-        if let Ok(t) = std::fs::read_to_string(format!("/proc/{0}/task/{0}/children", pid)) {
-            for enfant in t.split_whitespace().filter_map(|x| x.parse::<i32>().ok()) {
-                let _ = killpg(Pid::from_raw(enfant), sig);
-            }
+        let t = std::fs::read_to_string(format!("/proc/{0}/task/{0}/children", pid)).unwrap_or_else(|_| commande("pgrep", &["-P", &pid.to_string()]));
+        for enfant in t.split_whitespace().filter_map(|x| x.parse::<i32>().ok()) {
+            let _ = killpg(Pid::from_raw(enfant), sig);
         }
     }
     let p = Pid::from_raw(pid);
@@ -637,7 +661,12 @@ impl Gestionnaire {
         }
         match std::fs::read_to_string(format!("/proc/{}/stat", pid)) {
             Ok(t) => t.rsplit_once(')').map(|(_, r)| r.split_whitespace().next() != Some("Z")).unwrap_or(false),
-            Err(_) => false,
+            // macOS : état via ps (vide = n'existe plus, Z = zombie)
+            Err(_) => {
+                let st = commande("ps", &["-o", "stat=", "-p", &pid.to_string()]);
+                let st = st.trim();
+                !st.is_empty() && !st.starts_with('Z')
+            }
         }
     }
 
@@ -895,7 +924,7 @@ impl Gestionnaire {
         }
         if !modifies.is_empty() {
             return Err(format!(
-                "Fichiers modifiés sur le Raspberry Pi, mise à jour bloquée : {}",
+                "Fichiers modifiés sur ce poste, mise à jour bloquée : {}",
                 modifies.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
             ));
         }

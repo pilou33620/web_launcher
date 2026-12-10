@@ -105,7 +105,7 @@ pub fn appliquer(dossier: &Path) -> Result<Vec<String>, String> {
     let modifies = fichiers_modifies(dossier)?;
     if !modifies.is_empty() {
         return Err(format!(
-            "fichiers modifiés sur le Raspberry Pi, mise à jour bloquée : {}{}",
+            "fichiers modifiés sur ce poste, mise à jour bloquée : {}{}",
             modifies.iter().take(5).cloned().collect::<Vec<_>>().join(", "),
             if modifies.len() > 5 { " …" } else { "" }
         ));
