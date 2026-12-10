@@ -642,9 +642,9 @@ function llmModele() {
 function carteLlm() {
   const m = llmModele();
   const charge = !!m && llmCharges(m).length > 0;
-  const statut = llm.erreur ? `<span class="statut erreur">LM Studio injoignable</span>`
+  const statut = llm.occupe ? `<span class="statut attente">${echap(llm.occupe)}…</span>`
+    : llm.erreur ? `<span class="statut erreur">LM Studio injoignable</span>`
     : !m ? `<span class="statut eteint">Aucun modèle téléchargé</span>`
-    : llm.occupe ? `<span class="statut attente">${echap(llm.occupe)}…</span>`
     : `<span class="statut ${charge ? "ok" : "eteint"}">${charge ? "Chargé en mémoire" : "En veille"}</span>`;
   const options = llm.modeles.map((x) => `<option value="${echap(x.key)}"${x === m ? " selected" : ""}>${llmCharges(x).length ? "● " : "○ "}${echap(llmNom(x))}</option>`).join("");
   const details = m ? [m.params_string, m.format, m.size_bytes ? (m.size_bytes / 1e9).toFixed(1) + " Go" : ""].filter(Boolean).join(" · ") : "";
@@ -664,7 +664,8 @@ function carteLlm() {
         <div class="infos">${infos}</div>
         <div class="message erreur">${echap(llm.erreur)}</div>
         <div class="actions">
-          <button class="bouton" data-llm-discuter${m ? "" : " disabled"}>Discuter</button>
+          ${llm.erreur ? `<button class="bouton" data-llm-demarrer${dis}>Démarrer LM Studio</button>` : ""}
+          <button class="bouton${llm.erreur ? " secondaire" : ""}" data-llm-discuter${m ? "" : " disabled"}>Discuter</button>
           ${m ? `<button class="bouton ${charge ? "danger" : "secondaire"}" data-llm-${charge ? "decharger" : "charger"}${dis}>${charge ? "Décharger" : "Charger"}</button>` : ""}
         </div>
       </div>
@@ -709,9 +710,17 @@ $("#grille").addEventListener("change", (ev) => {
 });
 
 $("#grille").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("[data-llm-charger], [data-llm-decharger], [data-llm-discuter]");
+  const b = ev.target.closest("[data-llm-charger], [data-llm-decharger], [data-llm-discuter], [data-llm-demarrer]");
   if (!b) return;
   if (b.matches("[data-llm-discuter]")) return ouvrirLlm();
+  if (b.matches("[data-llm-demarrer]")) {
+    llm.occupe = "Démarrage";
+    rendreLlm();
+    try { await poster("/api/llm/demarrer"); toast("Serveur LM Studio démarré"); }
+    catch (e) { toast(e.message, true); }
+    llm.occupe = "";
+    return lireLlm();
+  }
   const m = llmModele();
   const charger = b.matches("[data-llm-charger]");
   llm.occupe = charger ? "Chargement" : "Déchargement";

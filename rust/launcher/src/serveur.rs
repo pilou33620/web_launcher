@@ -517,6 +517,13 @@ fn post_connecte(app: &App, vue: &Vue, m: &[&str], corps: &[u8], qui: &str) -> R
             Ok(pesee(app, reste.first().copied().filter(|a| !a.is_empty()).unwrap_or("ajouter"), corps, genre))
         }
         ["api", "maison"] => Ok(ecrire_maison(app, corps)),
+        ["api", "llm", "demarrer"] => {
+            app.visites.dire(qui, "llm demarrer");
+            Ok(match crate::llm::demarrer() {
+                Ok(message) => Reponse::json(200, &json!({"ok": true, "message": message})),
+                Err(e) => erreur(500, &e),
+            })
+        }
         ["api", "llm", action] => {
             let Some(d) = objet(corps) else { return Ok(erreur(400, "demande illisible")) };
             let (chemin, envoi) = crate::llm::demande(action, &d).map_err(Erreur::Valeur)?;

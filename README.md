@@ -196,6 +196,9 @@ choix du modèle, état (chargé en mémoire / en veille / LM Studio injoignable
 - Dans LM Studio : onglet **Developer / Model Server**, serveur démarré (et lancé à l'ouverture de
   session). Si le launcher ne le joint pas depuis Docker, cocher **Serve on Local Network**.
   Si l'authentification par jeton est activée dans LM Studio, la désactiver : le launcher n'envoie pas de jeton.
+- Quand LM Studio est injoignable, la carte propose **Démarrer LM Studio** : le launcher lance
+  `lms server start` (`lms` dans le PATH, sinon `~/.lmstudio/bin/lms`). Seulement si le launcher tourne
+  sur le Mac lui-même, pas dans Docker.
 - Réponse affichée d'un bloc (pas mot à mot) : compter quelques secondes à une minute avec un 27B.
 
 ## Maison

@@ -59,6 +59,23 @@ pub fn appeler(base: &str, chemin: &str, corps: Option<&Value>) -> (u16, Value) 
     }
 }
 
+/// Démarre le serveur de LM Studio par sa commande `lms` (dans le PATH, sinon ~/.lmstudio/bin) :
+/// seulement quand le launcher tourne sur le même poste que LM Studio (pas depuis Docker).
+pub fn demarrer() -> Result<String, String> {
+    let maison = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    let lms = crate::dans_le_path("lms").unwrap_or_else(|| maison.join(".lmstudio/bin/lms"));
+    if !lms.is_file() {
+        return Err("commande lms introuvable : démarrer le serveur dans LM Studio (onglet Developer)".into());
+    }
+    let mut c = Command::new(lms);
+    c.args(["server", "start"]);
+    match crate::sortie(c, std::time::Duration::from_secs(120)) {
+        Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).trim().to_string()),
+        Ok(o) => Err(format!("lms server start : {}", String::from_utf8_lossy(&o.stderr).trim().chars().take(300).collect::<String>())),
+        Err(_) => Err("lms server start n'a pas répondu".into()),
+    }
+}
+
 /// Le chemin et le corps envoyés à LM Studio pour une action de la page ; Err : demande refusée.
 /// Seuls les champs connus passent : la page ne choisit ni le chemin ni les options.
 pub fn demande(action: &str, d: &Map<String, Value>) -> Result<(&'static str, Value), String> {
