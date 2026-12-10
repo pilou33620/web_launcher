@@ -407,7 +407,7 @@ fn get_brut(r: &Requete, app: &App, vue: &Vue) -> Reponse {
     if chemin.starts_with("/api/") {
         return erreur(404, "route inconnue");
     }
-    let permis = ["/", "/index.html", "/console.html", "/andy.html", "/maison.html", "/llm.html"].contains(&chemin.as_str())
+    let permis = ["/", "/index.html", "/console.html", "/andy.html", "/maison.html"].contains(&chemin.as_str())
         || ["/css/", "/js/", "/icones/"].iter().any(|p| chemin.starts_with(p));
     if !permis {
         return Reponse::texte(404, "introuvable");

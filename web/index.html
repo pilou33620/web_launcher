@@ -39,7 +39,6 @@
   <button class="lien" id="ouvrir-securite">Sécurité</button>
   <a class="lien" href="/andy.html">Andy</a>
   <a class="lien" href="/maison.html">Maison</a>
-  <a class="lien" href="/llm.html">LLM</a>
   <button class="lien" id="ouvrir-claude">Claude Code</button>
   <button class="lien" id="ouvrir-reglages">Réglages</button>
   <button class="lien" id="deconnexion" hidden>Déconnexion</button>
@@ -106,6 +105,20 @@
     </div>
     <div id="claude-dossiers"></div>
   </div>
+</dialog>
+
+<dialog id="llm">
+  <div class="journal-tete">
+    <strong id="llm-titre">LLM</strong>
+    <span class="espace"></span>
+    <button class="lien" id="llm-nouvelle">Nouvelle</button>
+    <button class="lien" id="llm-fermer">Fermer ✕</button>
+  </div>
+  <div id="llm-fil" aria-live="polite"></div>
+  <form class="llm-saisie" id="llm-form">
+    <textarea id="llm-question" aria-label="Question" placeholder="Pose ta question… (⌘/Ctrl + Entrée pour envoyer)" required></textarea>
+    <button class="bouton" id="llm-envoyer">Envoyer</button>
+  </form>
 </dialog>
 
 <dialog id="temp">

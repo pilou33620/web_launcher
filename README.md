@@ -183,9 +183,10 @@ type, courbe de poids, export JSON.
 
 ## LLM
 
-**LLM** (en haut de la page, `/llm.html`) pilote un modèle local servi par **LM Studio** sur le Mac :
-liste des modèles téléchargés, bouton **Charger** / **Décharger** (pour rendre la RAM au Mac),
-et une conversation (gardée dans le navigateur, bouton « Nouvelle » pour l'effacer).
+La carte **LLM** (première de la grille) pilote un modèle local servi par **LM Studio** sur le Mac :
+choix du modèle, état (chargé en mémoire / en veille / LM Studio injoignable), bouton **Charger** /
+**Décharger** (pour rendre la RAM au Mac) et **Discuter**, qui ouvre la conversation dans un panneau
+(gardée dans le navigateur, bouton « Nouvelle » pour l'effacer).
 
 - Le launcher sert de passerelle (`/api/llm/modeles`, `/api/llm/charger`, `/api/llm/decharger`,
   `/api/llm/chat`, après connexion) : LM Studio n'est jamais exposé à Internet, seul le launcher le joint.

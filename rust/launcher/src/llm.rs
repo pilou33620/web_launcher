@@ -25,7 +25,7 @@ pub fn url(conf: &Map<String, Value>) -> String {
 /// Appelle LM Studio : (code HTTP, JSON rendu). Code 502 si LM Studio ne répond pas.
 pub fn appeler(base: &str, chemin: &str, corps: Option<&Value>) -> (u16, Value) {
     let mut c = Command::new("curl");
-    c.args(["-sS", "-m", ATTENTE, "-w", "\n%{http_code}", "-H", "Content-Type: application/json"]);
+    c.args(["-sS", "--connect-timeout", "5", "-m", ATTENTE, "-w", "\n%{http_code}", "-H", "Content-Type: application/json"]);
     if corps.is_some() {
         c.args(["-X", "POST", "--data-binary", "@-"]);
     }

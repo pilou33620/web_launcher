@@ -17,6 +17,7 @@ const ICONES = {
   couronne: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8l4 4 4.5-6.5 4.5 6.5 4-4-1.5 10h-14z"/><path d="M5 21h14"/></svg>',
   bouclier: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6z"/><path d="M9 12l2 2 4-4"/></svg>',
   manette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 8h11a4 4 0 0 1 3.9 4.8l-.9 4.3a2.2 2.2 0 0 1-3.8 1L14.8 16H9.2l-1.9 2.1a2.2 2.2 0 0 1-3.8-1l-.9-4.3A4 4 0 0 1 6.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="15.5" cy="11.8" r=".6" fill="currentColor"/><circle cx="17.3" cy="13.4" r=".6" fill="currentColor"/></svg>',
+  bulle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5h16v11H11l-5 4.5v-4.5H4z"/><path d="M8.5 10h.01M12 10h.01M15.5 10h.01"/></svg>',
   defaut: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>',
 };
 
@@ -626,6 +627,168 @@ $("#temp-liste").addEventListener("click", (ev) => {
   if (b) afficherTemp(b.dataset.temp, b.dataset.genre).catch((e) => toast(e.message, true));
 });
 
+/* -- LLM : LM Studio sur le Mac (carte dans la grille, conversation en panneau) ---- */
+
+const llm = { modeles: [], erreur: "", choix: localStorage.getItem("llm_choix") || "", occupe: "", lecture: false };
+let llmConversation = JSON.parse(localStorage.getItem("llm_conversation") || "[]");
+const llmNom = (m) => m.display_name || m.key;
+const llmCharges = (m) => m.loaded_instances || [];
+
+function llmModele() {
+  const ms = llm.modeles;
+  return ms.find((x) => x.key === llm.choix) || ms.find((x) => llmCharges(x).length) || ms[0];
+}
+
+function carteLlm() {
+  const m = llmModele();
+  const charge = !!m && llmCharges(m).length > 0;
+  const statut = llm.erreur ? `<span class="statut erreur">LM Studio injoignable</span>`
+    : !m ? `<span class="statut eteint">Aucun modèle téléchargé</span>`
+    : llm.occupe ? `<span class="statut attente">${echap(llm.occupe)}…</span>`
+    : `<span class="statut ${charge ? "ok" : "eteint"}">${charge ? "Chargé en mémoire" : "En veille"}</span>`;
+  const options = llm.modeles.map((x) => `<option value="${echap(x.key)}"${x === m ? " selected" : ""}>${llmCharges(x).length ? "● " : "○ "}${echap(llmNom(x))}</option>`).join("");
+  const details = m ? [m.params_string, m.format, m.size_bytes ? (m.size_bytes / 1e9).toFixed(1) + " Go" : ""].filter(Boolean).join(" · ") : "";
+  const infos = m ? `
+    <div class="ligne"><span>Modèle</span><select data-llm-choix aria-label="Modèle">${options}</select></div>
+    <div class="ligne"><span>Détails</span><span>${echap(details)}</span></div>` : "";
+  const dis = llm.occupe ? " disabled" : "";
+  return `
+    <article class="carte llm installe${charge ? " en_marche" : ""}" style="--accent:#a78bfa" data-llm>
+      <div class="carte-tete"><span class="numero">IA</span><span class="etiquette">LM Studio</span></div>
+      <div class="carte-corps">
+        <div class="identite">
+          <div class="icone">${ICONES.bulle}</div>
+          <div><h2>LLM<span>local</span></h2><p>Modèle servi par LM Studio sur le Mac : le charger, le décharger pour rendre la RAM, lui poser des questions.</p></div>
+        </div>
+        <div class="statuts">${statut}</div>
+        <div class="infos">${infos}</div>
+        <div class="message erreur">${echap(llm.erreur)}</div>
+        <div class="actions">
+          <button class="bouton" data-llm-discuter${m ? "" : " disabled"}>Discuter</button>
+          ${m ? `<button class="bouton ${charge ? "danger" : "secondaire"}" data-llm-${charge ? "decharger" : "charger"}${dis}>${charge ? "Décharger" : "Charger"}</button>` : ""}
+        </div>
+      </div>
+    </article>`;
+}
+
+function rendreLlm() {
+  const html = carteLlm().trim();
+  if (html === rendreLlm.avant) return;   // pas de remplacement inutile : le menu déroulant garde la main
+  rendreLlm.avant = html;
+  const tmp = document.createElement("div");
+  tmp.innerHTML = html;
+  const el = $("#grille [data-llm]");
+  if (el) el.replaceWith(tmp.firstChild);
+  else $("#grille").prepend(tmp.firstChild);
+}
+
+async function lireLlm() {
+  if (llm.lecture) return;
+  llm.lecture = true;
+  try {
+    const r = await fetch("/api/llm/modeles", { cache: "no-store" });
+    if (r.status === 401) return location.replace("/connexion.html");
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erreur || "Erreur " + r.status);
+    llm.modeles = (d.models || []).filter((m) => m.type === "llm");
+    llm.erreur = "";
+  } catch (e) {
+    llm.modeles = [];
+    llm.erreur = e.message;
+  } finally {
+    llm.lecture = false;
+  }
+  rendreLlm();
+}
+
+$("#grille").addEventListener("change", (ev) => {
+  if (!ev.target.matches("[data-llm-choix]")) return;
+  llm.choix = ev.target.value;
+  localStorage.setItem("llm_choix", llm.choix);
+  rendreLlm();
+});
+
+$("#grille").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-llm-charger], [data-llm-decharger], [data-llm-discuter]");
+  if (!b) return;
+  if (b.matches("[data-llm-discuter]")) return ouvrirLlm();
+  const m = llmModele();
+  const charger = b.matches("[data-llm-charger]");
+  llm.occupe = charger ? "Chargement" : "Déchargement";
+  rendreLlm();
+  try {
+    if (charger) {
+      const d = await poster("/api/llm/charger", { model: m.key });
+      toast(`${llmNom(m)} chargé en ${(d.load_time_seconds || 0).toFixed(1)} s`);
+    } else {
+      for (const i of llmCharges(m)) await poster("/api/llm/decharger", { instance_id: i.id });
+      toast(`${llmNom(m)} déchargé : mémoire rendue au Mac`);
+    }
+  } catch (e) { toast(e.message, true); }
+  llm.occupe = "";
+  await lireLlm();
+});
+
+function rendreConversation(attente) {
+  const fil = $("#llm-fil");
+  fil.replaceChildren();
+  const bulle = (classe, texte) => {
+    const e = document.createElement("div");
+    e.className = "llm-msg " + classe;
+    e.textContent = texte;              // jamais innerHTML : la réponse du modèle est du texte
+    return e;
+  };
+  if (!llmConversation.length && !attente) {
+    fil.append(Object.assign(document.createElement("p"), { className: "vide", textContent: "Pose ta question en bas. La conversation reste sur cet appareil." }));
+  }
+  for (const m of llmConversation) {
+    const e = bulle(m.erreur ? "erreur" : m.role, m.content);
+    if (m.raisonnement) {
+      const det = document.createElement("details");
+      det.append(Object.assign(document.createElement("summary"), { textContent: "Raisonnement" }), m.raisonnement);
+      e.prepend(det);
+    }
+    fil.append(e);
+  }
+  if (attente) fil.append(bulle("assistant attente", "Le modèle réfléchit…"));
+  fil.scrollTop = fil.scrollHeight;
+  localStorage.setItem("llm_conversation", JSON.stringify(llmConversation));
+}
+
+function ouvrirLlm() {
+  const m = llmModele();
+  $("#llm-titre").textContent = m ? llmNom(m) : "LLM";
+  rendreConversation(false);
+  $("#llm").showModal();
+  $("#llm-question").focus();
+}
+
+$("#llm-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const q = $("#llm-question").value.trim(), m = llmModele();
+  if (!q || !m) return;
+  llmConversation.push({ role: "user", content: q });
+  $("#llm-question").value = "";
+  $("#llm-envoyer").disabled = true;
+  rendreConversation(true);
+  try {
+    const messages = llmConversation.filter((x) => !x.erreur).map(({ role, content }) => ({ role, content }));
+    const d = await poster("/api/llm/chat", { model: m.key, messages });
+    const msg = (d.choices && d.choices[0] && d.choices[0].message) || {};
+    llmConversation.push({ role: "assistant", content: msg.content || "(réponse vide)", raisonnement: msg.reasoning_content || "" });
+  } catch (e) {
+    llmConversation.push({ role: "assistant", erreur: true, content: "Erreur : " + e.message });
+  }
+  $("#llm-envoyer").disabled = false;
+  rendreConversation(false);
+  lireLlm();                            // le modèle a pu être chargé à la demande
+};
+$("#llm-question").onkeydown = (ev) => {
+  if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) $("#llm-form").requestSubmit();
+};
+$("#llm-nouvelle").onclick = () => { llmConversation = []; rendreConversation(false); };
+$("#llm-fermer").onclick = () => $("#llm").close();
+
 $("#deconnexion").onclick = async () => {
   await poster("/api/deconnexion").catch(() => {});
   location.replace("/connexion.html");
@@ -639,6 +802,8 @@ $("#verifier-tout").onclick = async () => {
 
 actualiser();
 setInterval(() => { if (!document.hidden) actualiser(); }, 2000);
+lireLlm();
+setInterval(() => { if (!document.hidden) lireLlm(); }, 5000);
 setInterval(() => { if (journalOuvert) chargerJournal(); }, 3000);
 setInterval(() => { if ($("#temp").open && !document.hidden) rendreTemp().catch(() => {}); }, 3000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) actualiser(); });
