@@ -8,6 +8,7 @@ pub mod config;
 pub mod console;
 pub mod depot;
 pub mod gestionnaire;
+pub mod llm;
 pub mod nettoyer;
 pub mod relais;
 pub mod reseau;

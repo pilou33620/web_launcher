@@ -398,12 +398,16 @@ fn get_brut(r: &Requete, app: &App, vue: &Vue) -> Reponse {
         "/api/andy/pesees" => return Reponse::json(200, &json!({ "pesees": app.andy.lire() })),
         "/api/andy/evenements" => return Reponse::json(200, &json!({ "evenements": app.andy.lire_evenements() })),
         "/api/maison" => return Reponse::json(200, &lire_maison(app)),
+        "/api/llm/modeles" => {
+            let (code, v) = crate::llm::appeler(&url_llm(app), "/api/v1/models", None);
+            return Reponse::json(code, &v);
+        }
         _ => {}
     }
     if chemin.starts_with("/api/") {
         return erreur(404, "route inconnue");
     }
-    let permis = ["/", "/index.html", "/console.html", "/andy.html", "/maison.html"].contains(&chemin.as_str())
+    let permis = ["/", "/index.html", "/console.html", "/andy.html", "/maison.html", "/llm.html"].contains(&chemin.as_str())
         || ["/css/", "/js/", "/icones/"].iter().any(|p| chemin.starts_with(p));
     if !permis {
         return Reponse::texte(404, "introuvable");
@@ -513,6 +517,15 @@ fn post_connecte(app: &App, vue: &Vue, m: &[&str], corps: &[u8], qui: &str) -> R
             Ok(pesee(app, reste.first().copied().filter(|a| !a.is_empty()).unwrap_or("ajouter"), corps, genre))
         }
         ["api", "maison"] => Ok(ecrire_maison(app, corps)),
+        ["api", "llm", action] => {
+            let Some(d) = objet(corps) else { return Ok(erreur(400, "demande illisible")) };
+            let (chemin, envoi) = crate::llm::demande(action, &d).map_err(Erreur::Valeur)?;
+            if *action != "chat" {
+                app.visites.dire(qui, &format!("llm {} {}", action, envoi.get("model").or(envoi.get("instance_id")).and_then(Value::as_str).unwrap_or("")));
+            }
+            let (code, v) = crate::llm::appeler(&url_llm(app), chemin, Some(&envoi));
+            Ok(Reponse::json(code, &v))
+        }
         ["api", "claude", action @ ("activer" | "redemarrer" | "eteindre" | "allumer" | "confiance")] => Ok(actions_claude(app, action, corps, qui)),
         ["api", "comptes", action] => Ok(comptes(app, vue, action, corps)),
         ["api", "outils", id, "reglages"] => {
@@ -602,6 +615,11 @@ fn ecrire_maison(app: &App, corps: &[u8]) -> Reponse {
         Ok(()) => ok(),
         Err(e) => erreur(500, &format!("écriture impossible : {}", e)),
     }
+}
+
+/// L'adresse de LM Studio, lue au démarrage (llm_url, voir llm.rs).
+fn url_llm(app: &App) -> String {
+    app.infos.get("llm_url").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| crate::llm::url(&Map::new()))
 }
 
 fn connexion(app: &App, vue: &Vue, corps: &[u8]) -> Reponse {
@@ -1073,6 +1091,7 @@ pub fn main() {
     let exe = std::env::current_exe().unwrap_or_else(|_| racine.join("bin/launcher"));
     let nom_mdns = conf.get("nom_mdns").and_then(Value::as_str).map(str::to_string);
     let port_relais = entier("port_relais").unwrap_or(18089);
+    let llm_url = crate::llm::url(&conf);
     let port_public = conf.get("port_public_relais").cloned().unwrap_or(json!(8443));
     let g = Gestionnaire::new(conf, chemins.clone(), exe.clone(), Box::new(afficher));
     g.reprendre();
@@ -1093,6 +1112,7 @@ pub fn main() {
     infos.insert("nom_machine".into(), json!(reseau::nom_machine()));
     infos.insert("dossier_outils".into(), json!(dossier_outils));
     infos.insert("demarre".into(), json!(maintenant() as i64));
+    infos.insert("llm_url".into(), json!(llm_url));
     let alias_relance = alias.clone();
     let app = Arc::new(App {
         g: g.clone(),

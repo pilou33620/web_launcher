@@ -19,6 +19,10 @@ services:
       TS_SOCKET: /var/run/tailscale/tailscaled.sock
       TS_SERVE_CONFIG: /config/ts-serve.json
       TS_EXTRA_ARGS: --accept-dns=false
+    # LM Studio tourne sur le Mac lui-même : le launcher le joint par host.docker.internal
+    # (déclaré ici : les conteneurs qui partagent ce réseau partagent aussi son /etc/hosts)
+    extra_hosts:
+      - host.docker.internal:host-gateway
     devices:
       - /dev/net/tun:/dev/net/tun
     cap_add:
@@ -51,6 +55,8 @@ services:
     volumes:
       - launcher_data:/data            # ~/Documents du "Pi" : dépôts, comptes, config.local.json
       - ts_sock:/var/run/tailscale     # pour que `tailscale status` marche (nom .ts.net)
+    environment:
+      LLM_URL: ${LLM_URL:-http://host.docker.internal:1234}   # LM Studio sur le Mac (page LLM)
     restart: unless-stopped
 
 volumes:

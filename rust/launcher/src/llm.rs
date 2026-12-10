@@ -1,0 +1,133 @@
+//! LLM local (LM Studio sur le Mac) : lister, charger, décharger les modèles, et leur poser une
+//! question. Le launcher sert de passerelle : la page n'appelle que /api/llm/..., après connexion,
+//! et seul le launcher joint LM Studio (llm_url dans config.local.json, sinon la variable LLM_URL,
+//! sinon http://127.0.0.1:1234). Requêtes faites par curl, déjà requis par le launcher.
+
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use serde_json::{json, Map, Value};
+
+use crate::texte;
+
+pub const URL_DEFAUT: &str = "http://127.0.0.1:1234";
+const ATTENTE: &str = "600"; // secondes : charger un gros modèle ou une longue réponse
+const ROLES: [&str; 3] = ["system", "user", "assistant"];
+const MAX_MESSAGES: usize = 200;
+
+/// L'adresse de LM Studio : config.local.json, puis LLM_URL (conteneur Docker), puis le défaut.
+pub fn url(conf: &Map<String, Value>) -> String {
+    let c = conf.get("llm_url").and_then(Value::as_str).map(str::to_string);
+    let u = c.or_else(|| std::env::var("LLM_URL").ok()).filter(|u| !u.trim().is_empty());
+    u.unwrap_or_else(|| URL_DEFAUT.into()).trim().trim_end_matches('/').to_string()
+}
+
+/// Appelle LM Studio : (code HTTP, JSON rendu). Code 502 si LM Studio ne répond pas.
+pub fn appeler(base: &str, chemin: &str, corps: Option<&Value>) -> (u16, Value) {
+    let mut c = Command::new("curl");
+    c.args(["-sS", "-m", ATTENTE, "-w", "\n%{http_code}", "-H", "Content-Type: application/json"]);
+    if corps.is_some() {
+        c.args(["-X", "POST", "--data-binary", "@-"]);
+    }
+    c.arg(format!("{}{}", base, chemin)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let injoignable = |e: String| (502, json!({ "erreur": format!("LM Studio injoignable ({}) : {}", base, e) }));
+    let mut enfant = match c.spawn() {
+        Ok(e) => e,
+        Err(e) => return injoignable(format!("curl : {}", e)),
+    };
+    if let (Some(mut entree), Some(v)) = (enfant.stdin.take(), corps) {
+        let _ = entree.write_all(v.to_string().as_bytes());
+    } // entrée fermée ici : curl envoie le corps
+    let sortie = match enfant.wait_with_output() {
+        Ok(s) => s,
+        Err(e) => return injoignable(e.to_string()),
+    };
+    let tout = String::from_utf8_lossy(&sortie.stdout);
+    let (reponse, code) = tout.rsplit_once('\n').unwrap_or(("", &tout));
+    let code: u16 = code.trim().parse().unwrap_or(0);
+    if !sortie.status.success() || code == 0 {
+        return injoignable(String::from_utf8_lossy(&sortie.stderr).trim().chars().take(300).collect());
+    }
+    match serde_json::from_str::<Value>(reponse) {
+        Ok(v) if code < 400 => (code, v),
+        // LM Studio rend {"error": "..."} ou {"error": {"message": "..."}}
+        Ok(v) => {
+            let e = v.get("error").map(|e| e.get("message").unwrap_or(e).clone()).unwrap_or(v);
+            (code, json!({ "erreur": e.as_str().map(str::to_string).unwrap_or_else(|| e.to_string()) }))
+        }
+        Err(_) => (502, json!({ "erreur": format!("réponse illisible de LM Studio (HTTP {})", code) })),
+    }
+}
+
+/// Le chemin et le corps envoyés à LM Studio pour une action de la page ; Err : demande refusée.
+/// Seuls les champs connus passent : la page ne choisit ni le chemin ni les options.
+pub fn demande(action: &str, d: &Map<String, Value>) -> Result<(&'static str, Value), String> {
+    let modele = texte(d.get("model"), "", 300);
+    match action {
+        "charger" if !modele.is_empty() => Ok(("/api/v1/models/load", json!({ "model": modele }))),
+        "decharger" => {
+            let id = texte(d.get("instance_id"), "", 300);
+            if id.is_empty() {
+                return Err("instance_id manquant".into());
+            }
+            Ok(("/api/v1/models/unload", json!({ "instance_id": id })))
+        }
+        "chat" if !modele.is_empty() => {
+            let Some(liste) = d.get("messages").and_then(Value::as_array) else { return Err("messages manquants".into()) };
+            let mut messages = Vec::new();
+            for m in liste.iter().rev().take(MAX_MESSAGES).rev() {
+                let role = texte(m.get("role"), "", 20);
+                let contenu = m.get("content").and_then(Value::as_str).unwrap_or("");
+                if !ROLES.contains(&role.as_str()) || contenu.is_empty() {
+                    return Err("message invalide".into());
+                }
+                messages.push(json!({ "role": role, "content": contenu }));
+            }
+            if messages.is_empty() {
+                return Err("messages manquants".into());
+            }
+            Ok(("/v1/chat/completions", json!({ "model": modele, "messages": messages, "stream": false })))
+        }
+        "charger" | "chat" => Err("modèle manquant".into()),
+        _ => Err("action inconnue".into()),
+    }
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    fn obj(v: Value) -> Map<String, Value> {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn demandes() {
+        let (c, v) = demande("charger", &obj(json!({"model": "prism-ml/bonsai-27b", "x": 1}))).unwrap();
+        assert_eq!((c, v), ("/api/v1/models/load", json!({"model": "prism-ml/bonsai-27b"})));
+        assert_eq!(demande("decharger", &obj(json!({"instance_id": "a"}))).unwrap().0, "/api/v1/models/unload");
+        assert!(demande("decharger", &obj(json!({}))).is_err());
+        assert!(demande("charger", &obj(json!({}))).is_err());
+        assert!(demande("supprimer", &obj(json!({"model": "a"}))).is_err());
+        let msg = json!({"model": "a", "messages": [{"role": "user", "content": "salut", "autre": 1}]});
+        let (c, v) = demande("chat", &obj(msg)).unwrap();
+        assert_eq!(c, "/v1/chat/completions");
+        assert_eq!(v["messages"], json!([{"role": "user", "content": "salut"}]));
+        assert_eq!(v["stream"], json!(false));
+        assert!(demande("chat", &obj(json!({"model": "a", "messages": [{"role": "tool", "content": "x"}]}))).is_err());
+        assert!(demande("chat", &obj(json!({"model": "a", "messages": []}))).is_err());
+    }
+
+    #[test]
+    fn adresse() {
+        assert_eq!(url(&obj(json!({"llm_url": "http://mac:1234/ "}))), "http://mac:1234");
+    }
+
+    #[test]
+    fn injoignable() {
+        // port 9 (discard) : personne n'écoute
+        let (code, v) = appeler("http://127.0.0.1:9", "/api/v1/models", None);
+        assert_eq!(code, 502);
+        assert!(v["erreur"].as_str().unwrap().contains("injoignable"));
+    }
+}

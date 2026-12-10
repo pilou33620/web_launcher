@@ -181,6 +181,22 @@ type, courbe de poids, export JSON.
   dans `/css/` ni `/icones/`, qui sont publics.
 - Les pesées vont de la naissance d'Andy (30/11/2025) à aujourd'hui, de 0,5 à 100 kg.
 
+## LLM
+
+**LLM** (en haut de la page, `/llm.html`) pilote un modèle local servi par **LM Studio** sur le Mac :
+liste des modèles téléchargés, bouton **Charger** / **Décharger** (pour rendre la RAM au Mac),
+et une conversation (gardée dans le navigateur, bouton « Nouvelle » pour l'effacer).
+
+- Le launcher sert de passerelle (`/api/llm/modeles`, `/api/llm/charger`, `/api/llm/decharger`,
+  `/api/llm/chat`, après connexion) : LM Studio n'est jamais exposé à Internet, seul le launcher le joint.
+- Adresse de LM Studio : `llm_url` dans `config.local.json`, sinon la variable `LLM_URL`, sinon
+  `http://127.0.0.1:1234`. Dans Docker (Mac mini), `docker-compose.yml` met
+  `http://host.docker.internal:1234`. Lue au démarrage du launcher.
+- Dans LM Studio : onglet **Developer / Model Server**, serveur démarré (et lancé à l'ouverture de
+  session). Si le launcher ne le joint pas depuis Docker, cocher **Serve on Local Network**.
+  Si l'authentification par jeton est activée dans LM Studio, la désactiver : le launcher n'envoie pas de jeton.
+- Réponse affichée d'un bloc (pas mot à mot) : compter quelques secondes à une minute avec un 27B.
+
 ## Maison
 
 **Maison** (en haut de la page, `/maison.html`) est l'atelier de la maison de Cestas : plan 2D aux
@@ -314,6 +330,7 @@ rust/launcher/src/
   compte.rs              comptes, mots de passe hachés, sessions
   console.rs             terminal d'un outil (pseudo-terminal, saisie via journaux/<id>.entree)
   config.rs, andy.rs, claude.rs, nettoyer.rs   catalogue et réglages, suivi d'Andy, sessions Claude, ménage des branches
+  llm.rs                 passerelle vers LM Studio (modèles, chargement, conversation)
 web/                     les pages (launcher, Terminaux), HTML, CSS, JS sans dépendance
 outils.json              catalogue des outils
 installer.sh             installation du service sur le Pi

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>LLM · Web Launcher</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icones/launcher.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icones/launcher-180.png">
+<meta name="theme-color" content="#0e0f12">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.llm { max-width: 900px; margin: 0 auto; padding: 0 16px; display: flex; flex-direction: column; gap: 18px; }
+.bloc { border: 1px solid var(--trait); background: var(--carte); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.modele { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--trait); }
+.modele:first-of-type { border-top: 0; }
+.modele .nom { flex: 1 1 220px; }
+.modele .nom small { display: block; color: var(--faible); font: 11px var(--mono); }
+.modele .bouton { flex: 0 0 auto; }
+.pastille { font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faible); }
+.pastille.charge { color: var(--ok); }
+#fil { display: flex; flex-direction: column; gap: 10px; }
+.msg { padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--trait); }
+.msg.user { background: var(--carte-2); align-self: flex-end; max-width: 85%; }
+.msg.assistant { background: var(--fond); }
+.msg.erreur { color: var(--erreur); border-color: color-mix(in srgb, var(--erreur) 45%, transparent); }
+.msg details { color: var(--doux); font-size: 13px; margin-bottom: 8px; }
+.saisie { display: flex; gap: 8px; align-items: flex-end; }
+.saisie textarea { flex: 1; min-height: 64px; resize: vertical; background: var(--fond); color: var(--texte); border: 1px solid var(--trait); padding: 10px; font: inherit; }
+select { background: var(--fond); color: var(--texte); border: 1px solid var(--trait); padding: 8px; font: inherit; }
+.etat { color: var(--doux); font-size: 13px; margin: 0; }
+</style>
+</head>
+<body>
+<section class="barre">
+  <a class="lien" href="/">← Web Launcher</a>
+  <span class="espace"></span>
+  <span class="etiquette">LLM local · LM Studio</span>
+</section>
+
+<main class="llm">
+  <section class="bloc" aria-labelledby="t-modeles">
+    <div class="barre" style="padding:0">
+      <h2 id="t-modeles" class="etiquette" style="margin:0">Modèles</h2>
+      <span class="espace"></span>
+      <button class="lien" id="rafraichir">Rafraîchir</button>
+    </div>
+    <div id="modeles"><p class="etat">Chargement…</p></div>
+    <p class="etat" id="etat-modeles" role="status"></p>
+  </section>
+
+  <section class="bloc" aria-labelledby="t-chat">
+    <div class="barre" style="padding:0;flex-wrap:wrap">
+      <h2 id="t-chat" class="etiquette" style="margin:0">Conversation</h2>
+      <span class="espace"></span>
+      <label class="etiquette" for="choix">Modèle</label>
+      <select id="choix"></select>
+      <button class="lien" id="nouvelle">Nouvelle</button>
+    </div>
+    <div id="fil" aria-live="polite"></div>
+    <form class="saisie" id="formulaire">
+      <label for="question" hidden>Question</label>
+      <textarea id="question" placeholder="Pose ta question…" required></textarea>
+      <button class="bouton" style="flex:0 0 auto" id="envoyer">Envoyer</button>
+    </form>
+    <p class="etat" id="etat-chat" role="status"></p>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const CLE = 'llm_conversation';
+let conversation = JSON.parse(localStorage.getItem(CLE) || '[]');
+
+async function api(chemin, corps) {
+  const r = await fetch(chemin, corps === undefined ? { cache: 'no-store' } : {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Launcher': '1' }, body: JSON.stringify(corps),
+  });
+  if (r.status === 401) { location.href = '/connexion.html'; throw new Error('connexion requise'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erreur || ('HTTP ' + r.status));
+  return d;
+}
+
+function el(tag, classe, texte) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texte !== undefined) e.textContent = texte; // jamais innerHTML : la réponse du modèle est du texte
+  return e;
+}
+
+async function modeles() {
+  const zone = $('modeles');
+  try {
+    const d = await api('/api/llm/modeles');
+    const llm = (d.models || []).filter((m) => m.type === 'llm');
+    zone.replaceChildren();
+    const choix = $('choix'), avant = choix.value;
+    choix.replaceChildren();
+    if (!llm.length) zone.append(el('p', 'etat', 'Aucun modèle téléchargé dans LM Studio.'));
+    for (const m of llm) {
+      const charges = m.loaded_instances || [];
+      const ligne = el('div', 'modele');
+      const nom = el('div', 'nom', m.display_name || m.key);
+      const go = m.size_bytes ? (m.size_bytes / 1e9).toFixed(1) + ' Go' : '';
+      nom.append(el('small', '', [m.key, m.params_string, m.format, go].filter(Boolean).join(' · ')));
+      ligne.append(nom, el('span', 'pastille' + (charges.length ? ' charge' : ''), charges.length ? 'chargé' : 'en veille'));
+      const b = el('button', 'bouton' + (charges.length ? ' secondaire' : ''), charges.length ? 'Décharger' : 'Charger');
+      b.onclick = () => basculer(m, charges, b);
+      ligne.append(b);
+      zone.append(ligne);
+      const o = el('option', '', (charges.length ? '● ' : '○ ') + (m.display_name || m.key));
+      o.value = m.key;
+      charges.length ? choix.prepend(o) : choix.append(o);
+    }
+    choix.value = [...choix.options].some((o) => o.value === avant) ? avant : (choix.options[0] || {}).value || '';
+  } catch (e) {
+    zone.replaceChildren(el('p', 'etat', 'LM Studio ne répond pas : ' + e.message));
+  }
+}
+
+async function basculer(m, charges, b) {
+  b.disabled = true;
+  const etat = $('etat-modeles');
+  try {
+    if (charges.length) {
+      for (const i of charges) await api('/api/llm/decharger', { instance_id: i.id });
+      etat.textContent = (m.display_name || m.key) + ' déchargé : mémoire libérée.';
+    } else {
+      etat.textContent = 'Chargement de ' + (m.display_name || m.key) + '… (jusqu’à une minute)';
+      const d = await api('/api/llm/charger', { model: m.key });
+      etat.textContent = 'Chargé en ' + (d.load_time_seconds || 0).toFixed(1) + ' s.';
+    }
+  } catch (e) {
+    etat.textContent = 'Échec : ' + e.message;
+  }
+  await modeles();
+}
+
+function afficher() {
+  const fil = $('fil');
+  fil.replaceChildren();
+  for (const m of conversation) {
+    const bulle = el('div', 'msg ' + (m.erreur ? 'erreur' : m.role));
+    if (m.raisonnement) {
+      const det = el('details');
+      det.append(el('summary', '', 'Raisonnement'), document.createTextNode(m.raisonnement));
+      bulle.append(det);
+    }
+    bulle.append(document.createTextNode(m.content));
+    fil.append(bulle);
+  }
+  localStorage.setItem(CLE, JSON.stringify(conversation));
+}
+
+$('formulaire').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const q = $('question').value.trim(), model = $('choix').value;
+  if (!q) return;
+  if (!model) { $('etat-chat').textContent = 'Choisis un modèle.'; return; }
+  conversation.push({ role: 'user', content: q });
+  $('question').value = '';
+  afficher();
+  $('envoyer').disabled = true;
+  $('etat-chat').textContent = 'Le modèle réfléchit…';
+  try {
+    const messages = conversation.filter((m) => !m.erreur).map(({ role, content }) => ({ role, content }));
+    const d = await api('/api/llm/chat', { model, messages });
+    const msg = (d.choices && d.choices[0] && d.choices[0].message) || {};
+    conversation.push({ role: 'assistant', content: msg.content || '(réponse vide)', raisonnement: msg.reasoning_content || '' });
+    $('etat-chat').textContent = '';
+  } catch (e) {
+    conversation.push({ role: 'assistant', erreur: true, content: 'Erreur : ' + e.message });
+    $('etat-chat').textContent = '';
+  }
+  $('envoyer').disabled = false;
+  afficher();
+  modeles(); // le modèle a pu être chargé à la demande
+};
+$('question').onkeydown = (ev) => {
+  if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) $('formulaire').requestSubmit();
+};
+$('nouvelle').onclick = () => { conversation = []; afficher(); };
+$('rafraichir').onclick = modeles;
+
+afficher();
+modeles();
+</script>
+</body>
+</html>

@@ -38,5 +38,6 @@ Le mot de passe Caddy n'est demandé qu'une fois par appareil (30 jours), pour l
 - Le Mac mini ne doit pas se mettre en veille.
 - Ne lance pas Funnel avec le même nom que sur le Pi : ici le nom est `macmini-launcher`.
 - Dépôts privés (ex. web_menu) : il faut y mettre une clé SSH ou `gh auth login` dans le conteneur `launcher`.
+- Page **LLM** : LM Studio tourne sur le Mac (hors Docker), joint par `http://host.docker.internal:1234`. Serveur LM Studio démarré ; si la page dit « injoignable », cocher **Serve on Local Network** dans LM Studio. Autre adresse : `LLM_URL=...` dans `.env`.
 - `launcher.local` (mDNS) n'existe pas ici : accès par l'adresse `.ts.net`.
 - Outils qui exigent du matériel (GPIO, USB) ou `sudo` à l'installation (ex. ThemeHospital) : non prévus dans ce conteneur.
