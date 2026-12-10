@@ -389,6 +389,21 @@ conteneurs, sans rien installer sur la machine à part Docker (OrbStack sur Mac)
 Caddy n'y est demandé qu'une fois par appareil (cookie de 30 jours, valable aussi sur `:8443`).
 Mode d'emploi : `docker/LISEZ-MOI.md`.
 
+## Sur le Mac mini (sans Docker)
+
+Le launcher y tourne directement, depuis `~/Desktop/IA/launchers/` : `sh demarrer_MAC.sh` (hors dépôt)
+compile le launcher avec la chaîne Rust de `launchers/toolchain` et le lance sur le port 8090, outils dans
+`launchers/outils`.
+
+Installé sur le Mac en plus du dépôt, à refaire sur un nouveau Mac :
+
+| Quoi | Pourquoi | Installé le |
+|---|---|---|
+| `macmon` (`brew install macmon`, dans `/opt/homebrew/bin`) | mesures du Mac sur la carte LLM (RAM, CPU, GPU, °C) | 10/12/2026 |
+| LM Studio (son serveur sur le port 1234, commande `~/.lmstudio/bin/lms`) | la carte LLM | avant le 10/12/2026 |
+
+Désinstaller macmon : `brew uninstall macmon` (les lignes de mesures disparaissent de la carte, rien d'autre ne casse).
+
 ## Comptes
 
 La page du launcher (cartes, terminaux, journaux, API) demande un **identifiant et un mot
