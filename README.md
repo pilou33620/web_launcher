@@ -199,6 +199,9 @@ choix du modèle, état (chargé en mémoire / en veille / LM Studio injoignable
 - Quand LM Studio est injoignable, la carte propose **Démarrer LM Studio** : le launcher lance
   `lms server start` (`lms` dans le PATH, sinon `~/.lmstudio/bin/lms`). Seulement si le launcher tourne
   sur le Mac lui-même, pas dans Docker.
+- Mesures du Mac sur la carte (et résumées dans le panneau) : RAM, swap et pression mémoire, CPU et GPU
+  (utilisation, watts, °C), consommation totale, ventilateur. Lues toutes les 3 s par `macmon`
+  (`brew install macmon`, sans sudo, Apple Silicon) via `/api/llm/mac` ; sans macmon, les lignes n'apparaissent pas.
 - Réponse affichée d'un bloc (pas mot à mot) : compter quelques secondes à une minute avec un 27B.
 
 ## Maison

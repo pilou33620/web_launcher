@@ -76,6 +76,25 @@ pub fn demarrer() -> Result<String, String> {
     }
 }
 
+/// Un relevé du Mac par macmon (Apple Silicon, sans sudo : `brew install macmon`) : RAM, CPU, GPU,
+/// puissances, températures, ventilateurs. Rendu tel quel, sans le détail par cœur.
+pub fn mesures() -> Result<Value, String> {
+    let macmon = crate::dans_le_path("macmon").unwrap_or_else(|| "/opt/homebrew/bin/macmon".into());
+    if !macmon.is_file() {
+        return Err("macmon absent : brew install macmon".into());
+    }
+    let mut c = Command::new(macmon);
+    c.args(["pipe", "-s", "1", "-i", "500"]);
+    let o = crate::sortie(c, std::time::Duration::from_secs(10)).map_err(|_| "macmon n'a pas répondu".to_string())?;
+    let mut v: Value = serde_json::from_slice(&o.stdout).map_err(|_| "relevé macmon illisible".to_string())?;
+    if let Some(m) = v.as_object_mut() {
+        for k in ["cpu_tiers", "ecpu_cores", "pcpu_cores"] {
+            m.remove(k);
+        }
+    }
+    Ok(v)
+}
+
 /// Le chemin et le corps envoyés à LM Studio pour une action de la page ; Err : demande refusée.
 /// Seuls les champs connus passent : la page ne choisit ni le chemin ni les options.
 pub fn demande(action: &str, d: &Map<String, Value>) -> Result<(&'static str, Value), String> {

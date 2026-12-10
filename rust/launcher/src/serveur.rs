@@ -398,6 +398,12 @@ fn get_brut(r: &Requete, app: &App, vue: &Vue) -> Reponse {
         "/api/andy/pesees" => return Reponse::json(200, &json!({ "pesees": app.andy.lire() })),
         "/api/andy/evenements" => return Reponse::json(200, &json!({ "evenements": app.andy.lire_evenements() })),
         "/api/maison" => return Reponse::json(200, &lire_maison(app)),
+        "/api/llm/mac" => {
+            return match crate::llm::mesures() {
+                Ok(v) => Reponse::json(200, &v),
+                Err(e) => erreur(503, &e),
+            }
+        }
         "/api/llm/modeles" => {
             let (code, v) = crate::llm::appeler(&url_llm(app), "/api/v1/models", None);
             return Reponse::json(code, &v);

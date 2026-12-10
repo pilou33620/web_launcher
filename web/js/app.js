@@ -639,6 +639,39 @@ function llmModele() {
   return ms.find((x) => x.key === llm.choix) || ms.find((x) => llmCharges(x).length) || ms[0];
 }
 
+const go = (o) => (o / 2 ** 30).toFixed(1); // Go comme macOS (base 1024) : 16 Go et non 17,2
+const pct = (r) => Math.round((r || 0) * 100) + " %";
+const deg = (t) => (t ? Math.round(t) + " °C" : "—");
+
+/* Les lignes de mesures du Mac (macmon), vides tant qu'il n'y a pas de relevé. */
+function llmMesures() {
+  const d = llm.mac;
+  if (!d || !d.memory) return "";
+  const m = d.memory, t = d.temp || {};
+  const ventilo = (d.fans || []).map((f) => `${f.rpm} tr/min`).join(", ");
+  const ligne = (nom, texte) => `<div class="ligne"><span>${nom}</span><span>${echap(texte)}</span></div>`;
+  return ligne("RAM", `${go(m.ram_usage)} / ${go(m.ram_total)} Go · pression ${m.pressure_percent} %${m.swap_usage ? ` · swap ${go(m.swap_usage)} Go` : ""}`)
+    + ligne("CPU", `${pct(d.cpu_usage_pct)} · ${(d.cpu_power || 0).toFixed(1)} W · ${deg(t.cpu_temp_avg)}`)
+    + ligne("GPU", `${pct(d.gpu_usage && d.gpu_usage[1])} · ${(d.gpu_power || 0).toFixed(1)} W · ${deg(t.gpu_temp_avg)}`)
+    + ligne("Mac", `${(d.sys_power || d.all_power || 0).toFixed(1)} W${ventilo ? ` · ventilateur ${ventilo}` : ""}`);
+}
+
+/* Résumé d'une ligne pour l'en-tête du panneau de conversation. */
+function llmResume() {
+  const d = llm.mac;
+  if (!d || !d.memory) return "";
+  return `GPU ${pct(d.gpu_usage && d.gpu_usage[1])} · ${(d.sys_power || d.all_power || 0).toFixed(0)} W · ${deg((d.temp || {}).gpu_temp_avg)} · RAM ${go(d.memory.ram_usage)}/${go(d.memory.ram_total)} Go`;
+}
+
+async function lireMac() {
+  try {
+    const r = await fetch("/api/llm/mac", { cache: "no-store" });
+    llm.mac = r.ok ? await r.json() : null;
+  } catch (e) { llm.mac = null; }
+  rendreLlm();
+  $("#llm-mac").textContent = llmResume();
+}
+
 function carteLlm() {
   const m = llmModele();
   const charge = !!m && llmCharges(m).length > 0;
@@ -661,7 +694,7 @@ function carteLlm() {
           <div><h2>LLM<span>local</span></h2><p>Modèle servi par LM Studio sur le Mac : le charger, le décharger pour rendre la RAM, lui poser des questions.</p></div>
         </div>
         <div class="statuts">${statut}</div>
-        <div class="infos">${infos}</div>
+        <div class="infos">${infos}${llmMesures()}</div>
         <div class="message erreur">${echap(llm.erreur)}</div>
         <div class="actions">
           ${llm.erreur ? `<button class="bouton" data-llm-demarrer${dis}>Démarrer LM Studio</button>` : ""}
@@ -812,7 +845,9 @@ $("#verifier-tout").onclick = async () => {
 actualiser();
 setInterval(() => { if (!document.hidden) actualiser(); }, 2000);
 lireLlm();
+lireMac();
 setInterval(() => { if (!document.hidden) lireLlm(); }, 5000);
+setInterval(() => { if (!document.hidden) lireMac(); }, 3000);
 setInterval(() => { if (journalOuvert) chargerJournal(); }, 3000);
 setInterval(() => { if ($("#temp").open && !document.hidden) rendreTemp().catch(() => {}); }, 3000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) actualiser(); });
