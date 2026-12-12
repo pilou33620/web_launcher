@@ -271,8 +271,10 @@ restent sur le Pi, jamais touchés par les mises à jour.
 ```bash
 sudo apt install gh
 gh auth login          # GitHub.com, HTTPS, connexion par le navigateur (code à saisir)
-gh auth setup-git      # git utilise ce compte pour cloner et mettre à jour
 ```
+
+Le launcher fait passer git par `gh` pour tous les outils (clonage, mises à jour, scripts lancés) :
+`gh auth setup-git` n'est pas nécessaire. Valable aussi sur le Mac.
 
 Sans connexion, la carte affiche « GitHub refuse l'accès (dépôt privé ?) ».
 

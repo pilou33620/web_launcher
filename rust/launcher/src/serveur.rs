@@ -1068,6 +1068,7 @@ pub fn main() {
             std::process::exit(2);
         }
     };
+    crate::depot::identifiants_github();
     let racine = crate::racine().to_path_buf();
     if args.compte {
         let ok = compte::creer_compte(&racine.join("compte.local.json"), &racine.join("sessions.local.json"), &mut lire_ligne, &mut |t: &str| afficher(t));

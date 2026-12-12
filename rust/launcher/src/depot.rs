@@ -15,6 +15,18 @@ use crate::{sortie, Echec};
 
 pub const DELAI: u64 = 120; // s
 
+/// Si `gh` est installé, git (le launcher et tout ce qu'il lance : clonage, mises à jour, scripts
+/// des outils) prend ses identifiants GitHub dans `gh` : un dépôt privé se clone dès que
+/// `gh auth login` a été fait, sans `gh auth setup-git`. Les autres identifiants restent essayés.
+/// À appeler au démarrage, avant tout thread (variables d'environnement du processus).
+pub fn identifiants_github() {
+    let Some(gh) = crate::dans_le_path("gh") else { return };
+    let n: usize = std::env::var("GIT_CONFIG_COUNT").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    std::env::set_var(format!("GIT_CONFIG_KEY_{}", n), "credential.https://github.com.helper");
+    std::env::set_var(format!("GIT_CONFIG_VALUE_{}", n), format!("!'{}' auth git-credential", gh.display()));
+    std::env::set_var("GIT_CONFIG_COUNT", (n + 1).to_string());
+}
+
 pub fn git(dossier: &Path, args: &[&str], delai: u64, verifier: bool) -> Result<String, String> {
     let mut c = Command::new("git");
     c.args(args).current_dir(dossier).env("GIT_TERMINAL_PROMPT", "0").env("LC_ALL", "C");
@@ -45,7 +57,7 @@ pub fn expliquer(sortie: &str) -> String {
         .iter()
         .any(|m| bas.contains(m))
     {
-        return "GitHub refuse l'accès (dépôt privé ?) : connecter le Raspberry Pi à GitHub, voir README « Dépôts privés ».".into();
+        return "GitHub refuse l'accès (dépôt privé ?) : faire « gh auth login » sur cette machine, voir README « Dépôts privés ».".into();
     }
     if bas.contains("could not resolve host") || bas.contains("unable to access") {
         return "GitHub injoignable (pas d'internet ?).".into();
