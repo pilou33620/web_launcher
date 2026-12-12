@@ -273,8 +273,9 @@ sudo apt install gh
 gh auth login          # GitHub.com, HTTPS, connexion par le navigateur (code à saisir)
 ```
 
-Le launcher fait passer git par `gh` pour tous les outils (clonage, mises à jour, scripts lancés) :
-`gh auth setup-git` n'est pas nécessaire. Valable aussi sur le Mac.
+`./installer.sh` installe `gh` et propose cette connexion. Le launcher fait passer git par `gh` pour
+tous les outils (clonage, mises à jour, scripts lancés), et les adresses `git@github.com:` en HTTPS :
+`gh auth setup-git` et les clés SSH ne sont pas nécessaires. Valable aussi sur le Mac.
 
 Sans connexion, la carte affiche « GitHub refuse l'accès (dépôt privé ?) ».
 

@@ -82,17 +82,19 @@ sudo systemctl daemon-reload
 sudo systemctl enable "$SERVICE" >/dev/null 2>&1
 sudo systemctl restart "$SERVICE"
 
-# Dépôts privés (web_menu, projets WEB·SUITE) : git doit pouvoir les lire sans mot de passe.
+# Dépôts privés (web_menu, projets WEB·SUITE) : le launcher fait passer git par gh,
+# il suffit que gh soit installé et connecté.
+command -v gh >/dev/null 2>&1 || sudo apt-get install -y gh >/dev/null 2>&1 || true
 if command -v gh >/dev/null 2>&1; then
   if ! gh auth status >/dev/null 2>&1; then
     echo
     if oui "Connecter ce Raspberry Pi à GitHub (dépôts privés) maintenant ?"; then
-      gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git
+      gh auth login --hostname github.com --git-protocol https --web && sudo systemctl restart "$SERVICE"
     fi
   fi
 else
   echo
-  echo "Dépôts privés (web_menu...) : voir README, « Dépôts privés » (sudo apt install gh, puis gh auth login)."
+  echo "Dépôts privés (web_menu...) : gh n'a pas pu s'installer, voir README « Dépôts privés »."
 fi
 
 IP=""
