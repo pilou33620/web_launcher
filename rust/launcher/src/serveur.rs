@@ -537,6 +537,10 @@ fn post_connecte(app: &App, vue: &Vue, m: &[&str], corps: &[u8], qui: &str) -> R
                 Err(e) => erreur(500, &e),
             })
         }
+        ["api", "llm", "liberer"] => {
+            app.visites.dire(qui, "llm liberer");
+            Ok(Reponse::json(200, &crate::llm::liberer(&url_llm(app))))
+        }
         ["api", "llm", action] => {
             let Some(d) = objet(corps) else { return Ok(erreur(400, "demande illisible")) };
             let (chemin, envoi) = crate::llm::demande(action, &d).map_err(Erreur::Valeur)?;

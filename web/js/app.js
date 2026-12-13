@@ -691,7 +691,7 @@ function carteLlm() {
       <div class="carte-corps">
         <div class="identite">
           <div class="icone">${ICONES.bulle}</div>
-          <div><h2>LLM<span>local</span></h2><p>Modèle servi par LM Studio sur le Mac : le charger, le décharger pour rendre la RAM, lui poser des questions.</p></div>
+          <div><h2>LLM<span>local</span></h2><p>Modèle servi par LM Studio sur le Mac : le charger, le décharger, lui poser des questions. Libérer la RAM du Mac sans toucher à Moonlight.</p></div>
         </div>
         <div class="statuts">${statut}</div>
         <div class="infos">${infos}${llmMesures()}</div>
@@ -700,6 +700,7 @@ function carteLlm() {
           ${llm.erreur ? `<button class="bouton" data-llm-demarrer${dis}>Démarrer LM Studio</button>` : ""}
           <button class="bouton${llm.erreur ? " secondaire" : ""}" data-llm-discuter${m ? "" : " disabled"}>Discuter</button>
           ${m ? `<button class="bouton ${charge ? "danger" : "secondaire"}" data-llm-${charge ? "decharger" : "charger"}${dis}>${charge ? "Décharger" : "Charger"}</button>` : ""}
+          <button class="bouton secondaire" data-llm-liberer${dis}>Libérer la RAM</button>
         </div>
       </div>
     </article>`;
@@ -743,9 +744,22 @@ $("#grille").addEventListener("change", (ev) => {
 });
 
 $("#grille").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("[data-llm-charger], [data-llm-decharger], [data-llm-discuter], [data-llm-demarrer]");
+  const b = ev.target.closest("[data-llm-charger], [data-llm-decharger], [data-llm-discuter], [data-llm-demarrer], [data-llm-liberer]");
   if (!b) return;
   if (b.matches("[data-llm-discuter]")) return ouvrirLlm();
+  if (b.matches("[data-llm-liberer]")) {
+    if (!confirm("Libérer la RAM du Mac ?\n\nLes modèles de LM Studio sont déchargés et les applications ouvertes quittent (comme Cmd+Q ; un document non enregistré garde son app ouverte).\n\nJamais fermés : Moonlight et son serveur Lumax, Tailscale, Finder, Claude, Terminal, Steam, l'app au premier plan.")) return;
+    llm.occupe = "Libération";
+    rendreLlm();
+    try {
+      const d = await poster("/api/llm/liberer");
+      const fait = [d.modeles.length ? `${d.modeles.length} modèle(s) déchargé(s)` : "", d.fermees.length ? `fermées : ${d.fermees.join(", ")}` : ""].filter(Boolean);
+      toast(d.erreur || (fait.length ? fait.join(" · ") : "Rien à libérer"), !!d.erreur);
+    } catch (e) { toast(e.message, true); }
+    llm.occupe = "";
+    setTimeout(lireMac, 3000);   // laisse le temps aux apps de quitter avant de relire la RAM
+    return lireLlm();
+  }
   if (b.matches("[data-llm-demarrer]")) {
     llm.occupe = "Démarrage";
     rendreLlm();

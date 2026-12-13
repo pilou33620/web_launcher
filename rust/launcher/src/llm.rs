@@ -95,6 +95,62 @@ pub fn mesures() -> Result<Value, String> {
     Ok(v)
 }
 
+/// Applications jamais fermées par « Libérer la RAM » (début de l'identifiant de bundle) : le serveur
+/// Moonlight (Lumax) et Moonlight, Tailscale (accès à distance), le Finder, Claude, le Terminal, Steam.
+const GARDER: [&str; 7] =
+    ["cc.saxcave.lumax", "com.moonlight-stream", "io.tailscale", "com.apple.finder", "com.anthropic.", "com.apple.terminal", "com.valvesoftware.steam"];
+
+/// Demande à chaque application du Dock de quitter, comme Cmd+Q (NSRunningApplication.terminate :
+/// sans autorisation « contrôler l'app » à donner) : une app avec un document non enregistré pose sa
+/// question et reste ouverte. Gardées : celles de GARDER (argv) et l'app au premier plan.
+const SCRIPT_QUITTER: &str = r#"function run(garder) {
+  ObjC.import("AppKit");
+  const moi = $.NSRunningApplication.currentApplication.processIdentifier;
+  const apps = $.NSWorkspace.sharedWorkspace.runningApplications;
+  const r = { fermees: [], gardees: [] };
+  for (let i = 0; i < apps.count; i++) {
+    const a = apps.objectAtIndex(i);
+    if (a.activationPolicy != 0 || a.processIdentifier == moi) continue;
+    const nom = ObjC.unwrap(a.localizedName) || "?", id = (ObjC.unwrap(a.bundleIdentifier) || "").toLowerCase();
+    if (a.active || garder.some((g) => id.startsWith(g))) r.gardees.push(nom);
+    else (a.terminate ? r.fermees : r.gardees).push(nom);
+  }
+  return JSON.stringify(r);
+}"#;
+
+/// « Libérer la RAM » : décharge tous les modèles de LM Studio, puis ferme les applications qui ne
+/// servent pas (voir SCRIPT_QUITTER). Rend { modeles, fermees, gardees, erreur? }.
+pub fn liberer(base: &str) -> Value {
+    let mut modeles = Vec::new();
+    let (code, v) = appeler(base, "/api/v1/models", None);
+    if code == 200 {
+        for m in v.get("models").and_then(Value::as_array).into_iter().flatten() {
+            for i in m.get("loaded_instances").and_then(Value::as_array).into_iter().flatten() {
+                let Some(id) = i.get("id").and_then(Value::as_str) else { continue };
+                if appeler(base, "/api/v1/models/unload", Some(&json!({ "instance_id": id }))).0 < 400 {
+                    modeles.push(m.get("display_name").or(m.get("key")).cloned().unwrap_or(json!(id)));
+                }
+            }
+        }
+    }
+    let mut c = Command::new("osascript");
+    c.args(["-l", "JavaScript", "-e", SCRIPT_QUITTER]).args(GARDER);
+    let apps = match crate::sortie(c, std::time::Duration::from_secs(20)) {
+        Ok(o) if o.status.success() => serde_json::from_slice::<Value>(&o.stdout).map_err(|_| "réponse illisible".to_string()),
+        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().chars().take(300).collect()),
+        Err(_) => Err("osascript n'a pas répondu".into()),
+    };
+    let mut r = json!({ "modeles": modeles, "fermees": [], "gardees": [] });
+    match apps {
+        Ok(a) => {
+            r["fermees"] = a["fermees"].clone();
+            r["gardees"] = a["gardees"].clone();
+        }
+        Err(e) => r["erreur"] = json!(format!("fermeture des applications impossible : {}", e)),
+    }
+    r
+}
+
 /// Le contenu d'un message, recopié s'il est permis : un texte non vide, ou une liste de parties
 /// « text » et « image_url ». Images seulement en data: (jointes par la page) : LM Studio ne va rien
 /// chercher sur le réseau.
