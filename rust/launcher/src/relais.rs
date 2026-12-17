@@ -22,7 +22,8 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 use regex::bytes::Regex as RegexOctets;
@@ -367,6 +368,40 @@ fn relayer(sortie: &mut TcpStream, lecteur: BufReader<TcpStream>, vue: &Vue, met
     r
 }
 
+/// Connexions ouvertes en même temps vers un outil. Derrière Caddy (HTTP/2), une page envoie ses ~90 modules d'un coup :
+/// un http.server Python (file d'attente de 5) en refuse la plupart, et la page reste bloquée. À 6, il en refuse encore parfois.
+const PLACES_PAR_OUTIL: usize = 4;
+
+/// Une place vers l'outil, rendue à la fin de la portée (ou plus tôt, avec drop).
+struct Place(u16);
+
+fn places() -> &'static (Mutex<HashMap<u16, usize>>, Condvar) {
+    static P: OnceLock<(Mutex<HashMap<u16, usize>>, Condvar)> = OnceLock::new();
+    P.get_or_init(Default::default)
+}
+
+impl Place {
+    fn prendre(port: u16) -> Place {
+        let (m, c) = places();
+        let plein = |n: &mut HashMap<u16, usize>| n.get(&port).copied().unwrap_or(0) >= PLACES_PAR_OUTIL;
+        // outil figé : au bout de 30 s, on passe quand même (il répondra 502), au lieu d'empiler des fils sans fin
+        let (mut n, _) = c.wait_timeout_while(m.lock().unwrap_or_else(|e| e.into_inner()), Duration::from_secs(30), plein).unwrap_or_else(|e| e.into_inner());
+        *n.entry(port).or_default() += 1;
+        Place(port)
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let (m, c) = places();
+        let mut n = m.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(k) = n.get_mut(&self.0) {
+            *k -= 1;
+        }
+        c.notify_all();
+    }
+}
+
 fn amont(port: u16, delai: Duration) -> io::Result<TcpStream> {
     let s = TcpStream::connect_timeout(&SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port), Duration::from_secs(10))?;
     s.set_read_timeout(Some(delai))?;
@@ -403,6 +438,7 @@ fn requete(
             },
         }
     }
+    let place = Place::prendre(port); // rendue dès la tête de la réponse : une réponse longue (flux) ne bloque pas les autres
     let mut a = amont(port, Duration::from_secs(300))?;
     // HTTP/1.0 : l'outil répond avec une longueur, ou ferme à la fin (jamais en morceaux)
     let mut demande = format!("{} {} HTTP/1.0\r\n", methode, chemin);
@@ -426,6 +462,7 @@ fn requete(
     }
     let mut rep = BufReader::new(a);
     let (premiere, entetes) = tete(&mut rep)?;
+    drop(place);
     let mut mots = premiere.splitn(3, ' ');
     let _version = mots.next();
     let code: u16 = mots.next().and_then(|c| c.parse().ok()).ok_or(io::ErrorKind::InvalidData)?;
@@ -575,6 +612,28 @@ mod essais {
         assert_eq!(decouper_url("//ext.example/x"), ("ext.example", "/x", "", ""));
         assert_eq!(decouper_url("/o/faux/?a"), ("", "/o/faux/", "a", ""));
         assert_eq!(decouper_url("null"), ("", "null", "", ""));
+    }
+
+    #[test]
+    fn places_limitees_par_outil() {
+        use std::sync::atomic::AtomicUsize;
+        static EN_COURS: AtomicUsize = AtomicUsize::new(0);
+        static MAX: AtomicUsize = AtomicUsize::new(0);
+        let fils: Vec<_> = (0..40)
+            .map(|_| {
+                std::thread::spawn(|| {
+                    let _p = Place::prendre(1);
+                    let n = EN_COURS.fetch_add(1, Ordering::SeqCst) + 1;
+                    MAX.fetch_max(n, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(5));
+                    EN_COURS.fetch_sub(1, Ordering::SeqCst);
+                })
+            })
+            .collect();
+        let _autre = Place::prendre(2); // un autre outil n'attend pas celui-ci
+        fils.into_iter().for_each(|f| f.join().unwrap());
+        assert!(MAX.load(Ordering::SeqCst) <= PLACES_PAR_OUTIL);
+        assert_eq!(places().0.lock().unwrap().get(&1).copied(), Some(0));
     }
 
     #[test]
