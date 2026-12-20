@@ -202,6 +202,8 @@ choix du modèle, état (chargé en mémoire / en veille / LM Studio injoignable
 - Mesures du Mac sur la carte (et résumées dans le panneau) : RAM, swap et pression mémoire, CPU et GPU
   (utilisation, watts, °C), consommation totale, ventilateur. Lues toutes les 3 s par `macmon`
   (`brew install macmon`, sans sudo, Apple Silicon) via `/api/llm/mac` ; sans macmon, les lignes n'apparaissent pas.
+  Plus l'activité du SSD interne (part du temps occupé à lire/écrire, pas le remplissage, et débits
+  en Mo/s), tirée des compteurs de `ioreg` pendant le relevé de macmon.
 - **Libérer la RAM** (`/api/llm/liberer`) : décharge tous les modèles de LM Studio, puis demande aux
   applications du Dock de quitter, comme Cmd+Q (une app avec un document non enregistré reste ouverte).
   Jamais fermés : Lumax (serveur Moonlight) et Moonlight, Tailscale, Finder, Claude, Terminal, Steam et

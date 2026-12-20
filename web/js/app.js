@@ -641,6 +641,7 @@ function llmModele() {
 
 const go = (o) => (o / 2 ** 30).toFixed(1); // Go comme macOS (base 1024) : 16 Go et non 17,2
 const pct = (r) => Math.round((r || 0) * 100) + " %";
+const mos = (o) => (o / 1e6).toFixed(o < 1e7 ? 1 : 0) + " Mo/s";
 const deg = (t) => (t ? Math.round(t) + " °C" : "—");
 
 /* Les lignes de mesures du Mac (macmon), vides tant qu'il n'y a pas de relevé. */
@@ -653,6 +654,7 @@ function llmMesures() {
   return ligne("RAM", `${go(m.ram_usage)} / ${go(m.ram_total)} Go · pression ${m.pressure_percent} %${m.swap_usage ? ` · swap ${go(m.swap_usage)} Go` : ""}`)
     + ligne("CPU", `${pct(d.cpu_usage_pct)} · ${(d.cpu_power || 0).toFixed(1)} W · ${deg(t.cpu_temp_avg)}`)
     + ligne("GPU", `${pct(d.gpu_usage && d.gpu_usage[1])} · ${(d.gpu_power || 0).toFixed(1)} W · ${deg(t.gpu_temp_avg)}`)
+    + (d.ssd ? ligne("SSD", `${pct(d.ssd.occupation)} · lecture ${mos(d.ssd.lecture)} · écriture ${mos(d.ssd.ecriture)}`) : "")
     + ligne("Mac", `${(d.sys_power || d.all_power || 0).toFixed(1)} W${ventilo ? ` · ventilateur ${ventilo}` : ""}`);
 }
 

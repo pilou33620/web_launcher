@@ -77,12 +77,13 @@ pub fn demarrer() -> Result<String, String> {
 }
 
 /// Un relevé du Mac par macmon (Apple Silicon, sans sudo : `brew install macmon`) : RAM, CPU, GPU,
-/// puissances, températures, ventilateurs. Rendu tel quel, sans le détail par cœur.
+/// puissances, températures, ventilateurs. Rendu tel quel, sans le détail par cœur, plus « ssd ».
 pub fn mesures() -> Result<Value, String> {
     let macmon = crate::dans_le_path("macmon").unwrap_or_else(|| "/opt/homebrew/bin/macmon".into());
     if !macmon.is_file() {
         return Err("macmon absent : brew install macmon".into());
     }
+    let avant = (stats_ssd(), std::time::Instant::now());
     let mut c = Command::new(macmon);
     c.args(["pipe", "-s", "1", "-i", "500"]);
     let o = crate::sortie(c, std::time::Duration::from_secs(10)).map_err(|_| "macmon n'a pas répondu".to_string())?;
@@ -91,8 +92,61 @@ pub fn mesures() -> Result<Value, String> {
         for k in ["cpu_tiers", "ecpu_cores", "pcpu_cores"] {
             m.remove(k);
         }
+        // l'activité du SSD pendant le relevé de macmon (≥ 500 ms), qui ne la mesure pas
+        if let (Some(a), Some(b)) = (avant.0, stats_ssd()) {
+            m.insert("ssd".into(), activite_ssd(a, b, avant.1.elapsed().as_secs_f64()));
+        }
     }
     Ok(v)
+}
+
+/// Compteurs cumulés du SSD interne (ioreg, sans sudo) : [octets lus, octets écrits, ns passées à
+/// lire, ns passées à écrire]. shortcut: le premier IOBlockStorageDriver est le disque interne
+/// (disk0, enregistré au démarrage) ; choisir par nom de disque si un disque externe passe devant.
+fn stats_ssd() -> Option<[u64; 4]> {
+    let mut c = Command::new("ioreg");
+    c.args(["-c", "IOBlockStorageDriver", "-r", "-d", "1", "-w", "0"]);
+    let o = crate::sortie(c, std::time::Duration::from_secs(5)).ok()?;
+    compteurs_ssd(&String::from_utf8_lossy(&o.stdout))
+}
+
+fn compteurs_ssd(texte: &str) -> Option<[u64; 4]> {
+    let stats = texte.lines().find(|l| l.contains("\"Statistics\""))?;
+    let lire = |cle: &str| -> Option<u64> {
+        let reste = &stats[stats.find(&format!("\"{cle}\"="))? + cle.len() + 3..];
+        reste[..reste.find(|c: char| !c.is_ascii_digit()).unwrap_or(reste.len())].parse().ok()
+    };
+    Some([lire("Bytes (Read)")?, lire("Bytes (Write)")?, lire("Total Time (Read)")?, lire("Total Time (Write)")?])
+}
+
+/// { occupation : part du temps où le SSD a servi des lectures ou écritures (0 à 1, comme %util de
+/// iostat ; plafonnée à 1 car les requêtes simultanées se cumulent), lecture et ecriture en octets/s }.
+fn activite_ssd(a: [u64; 4], b: [u64; 4], secondes: f64) -> Value {
+    let d = |i: usize| b[i].saturating_sub(a[i]) as f64;
+    json!({
+        "occupation": ((d(2) + d(3)) / 1e9 / secondes).min(1.0),
+        "lecture": d(0) / secondes,
+        "ecriture": d(1) / secondes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ssd_lu_dans_ioreg() {
+        let t = r#"+-o IOBlockStorageDriver  <class IOBlockStorageDriver>
+    {
+      "Statistics" = {"Operations (Write)"=10,"Bytes (Read)"=1000,"Total Time (Read)"=200000000,"Bytes (Write)"=50,"Total Time (Write)"=300000000}
+    }"#;
+        let a = compteurs_ssd(t).unwrap();
+        assert_eq!(a, [1000, 50, 200000000, 300000000]);
+        let v = activite_ssd([0; 4], a, 2.0);
+        assert_eq!(v["occupation"], 0.25);
+        assert_eq!(v["lecture"], 500.0);
+        assert!(compteurs_ssd("rien").is_none());
+    }
 }
 
 /// Applications jamais fermées par « Libérer la RAM » (début de l'identifiant de bundle) : le serveur
