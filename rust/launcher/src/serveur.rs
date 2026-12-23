@@ -652,17 +652,20 @@ fn connexion(app: &App, vue: &Vue, corps: &[u8]) -> Reponse {
     let Some(d) = objet(corps) else { return erreur(400, "demande illisible") };
     let (login, mdp) = (texte(d.get("login"), "", 200), texte(d.get("mot_de_passe"), "", 1000));
     let ip = vue.ip_client();
+    let internet = vue.par_proxy() && vue.entete("Tailscale-Funnel-Request").is_some(); // pas « tailscale serve »
     match app.gardien.verifier(&login, &mdp, &ip) {
         Err(e) => {
             // l'identifiant refusé n'est pas affiché : texte venu du réseau, pas dans le terminal
             app.visites.dire(&ip, &format!("échec de connexion ({})", e));
-            let trop = e.starts_with("Trop");
-            app.alertes.connexion(&ip, if trop || e.contains("bloquée") { Genre::Bloquee } else { Genre::Echec });
-            erreur(if trop { 429 } else { 401 }, &e)
+            if e.starts_with("Trop") {
+                return erreur(429, &e); // déjà bloqué et signalé : ne recoupe pas un accès tout juste rouvert
+            }
+            app.alertes.connexion(&ip, if e.contains("bloquée") { Genre::Bloquee } else { Genre::Echec }, internet);
+            erreur(401, &e)
         }
         Ok(jeton) => {
             app.visites.dire(&ip, &format!("connexion de {}", login));
-            app.alertes.connexion(&ip, Genre::Reussie);
+            app.alertes.connexion(&ip, Genre::Reussie, internet);
             ok().entete("Set-Cookie", &format!("{}={}; Max-Age={}{}", COOKIE, jeton, compte::DUREE_SESSION, vue.options_cookie()))
         }
     }

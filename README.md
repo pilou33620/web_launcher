@@ -448,9 +448,14 @@ sh demarrer_WEB_LAUNCHER.sh --compte     # identifiant nouveau : ajouté ; exist
   succès échappe aux deux derniers blocages : un attaquant ne peut pas empêcher le propriétaire
   d'entrer. Derrière Funnel, l'adresse comptée est celle du vrai visiteur (`X-Forwarded-For`).
 - **Alertes Discord** : avec `discord_webhook` dans `config.local.json`, un message part à chaque
-  connexion réussie, et pour les échecs et blocages (une fois par adresse toutes les 10 min, 20 au
-  plus en 10 min). Il contient l'adresse IP et l'heure, jamais l'identifiant ni le mot de passe.
+  connexion réussie et à chaque adresse bloquée, et pour les échecs (une fois par adresse toutes les
+  10 min, 20 au plus en 10 min). Il contient l'adresse IP et l'heure, jamais l'identifiant ni le mot de passe.
   Pris en compte sans redémarrer. Cette adresse est un **secret** : qui l'a peut écrire dans le salon.
+- **Coupure automatique** : avec `si_attaque` dans `config.local.json`, une adresse bloquée (5 erreurs)
+  ou 20 adresses en échec en 10 min, **par Funnel** seulement, lancent la commande `couper` ; le message
+  Discord donne alors la commande `rouvrir`. `couper` doit rendre un code non nul si elle échoue. Le
+  revers : n'importe qui peut provoquer la coupure en se trompant 5 fois.
+  Exemple : `{ "si_attaque": { "couper": ["sh", "/chemin/prive.sh"], "rouvrir": "sh /chemin/public.sh" } }`
 - Mots de passe : 12 caractères au moins.
 - Derrière Caddy/Funnel, une requête n'est jamais traitée comme venant de « ce poste », même si
   elle arrive de 127.0.0.1 ; cookies `Secure` et en-tête HSTS en https.

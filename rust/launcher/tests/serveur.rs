@@ -52,6 +52,11 @@ fn serveur_protege() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Efface le blocage de l'identifiant (10 erreurs, toutes adresses), testé dans compte.rs.
+fn tenir_compte_libre(app: &launcher::serveur::App) {
+    launcher::tenir(&app.gardien.interne).echecs_comptes.clear();
+}
+
 /// Un faux Discord reçoit l'échec, le blocage et la réussite, avec l'adresse du visiteur de Funnel.
 #[test]
 fn alertes_discord() {
@@ -59,10 +64,10 @@ fn alertes_discord() {
     let d = dossier("discord");
     let app = app(&d, json!({"outils": []}));
     assert_eq!(app.gardien.ajouter("pilou", "correct horse battery"), None);
-    let (port, _srv) = demarrer(app);
+    let (port, _srv) = demarrer(app.clone());
     let faux = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/api/webhooks/1/secret", faux.local_addr().unwrap());
-    std::fs::write(d.join("config.local.json"), json!({"discord_webhook": url}).to_string()).unwrap();
+    std::fs::write(d.join("config.local.json"), json!({"discord_webhook": url, "si_attaque": {"couper": ["touch", d.join("coupe")], "rouvrir": "rouvre-moi"}}).to_string()).unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for s in faux.incoming() {
@@ -77,22 +82,38 @@ fn alertes_discord() {
             let _ = tx.send(String::from_utf8_lossy(&lu).into_owned());
         }
     });
-    let essai = |ip: &str, mdp: &str| {
+    let essai = |ip: &str, mdp: &str, funnel: bool| {
         let corps = json!({"login": "pilou", "mot_de_passe": mdp}).to_string();
-        demander(port, "POST", "/api/connexion", &[("X-Launcher", "1"), ("X-Forwarded-For", ip)], corps.as_bytes()).code
+        let mut e = vec![("X-Launcher", "1"), ("X-Forwarded-For", ip)];
+        if funnel {
+            e.push(("Tailscale-Funnel-Request", "?1"));
+        }
+        demander(port, "POST", "/api/connexion", &e, corps.as_bytes()).code
     };
     let recu = || rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
-    assert_eq!(essai("203.0.113.9", "non"), 401);
+    // par « tailscale serve » (tailnet) : signalé, jamais coupé
+    for _ in 0..5 {
+        assert_eq!(essai("100.64.0.9", "non", false), 401);
+    }
+    assert!(recu().contains("Échec"));
+    let r = recu();
+    assert!(r.contains("bloquée") && !r.contains("coupé") && !d.join("coupe").exists(), "{r}");
+    assert_eq!(essai("203.0.113.9", "non", true), 401);
     let r = recu();
     assert!(r.starts_with("POST /api/webhooks/1/secret ") && r.contains("Échec") && r.contains("203.0.113.9"), "{r}");
     assert!(!r.contains("pilou") && !r.contains("non\""), "{r}");
     for _ in 0..4 {
-        assert_eq!(essai("203.0.113.9", "non"), 401);
+        assert_eq!(essai("203.0.113.9", "non", true), 401);
     }
-    assert!(recu().contains("bloquée")); // les échecs 2 à 4 ne sont pas répétés
-    assert_eq!(essai("203.0.113.9", "non"), 429);
-    assert_eq!(essai("203.0.113.10", "correct horse battery"), 200);
-    assert!(recu().contains("réussie"));
+    let r = recu(); // les échecs 2 à 4 ne sont pas répétés
+    assert!(r.contains("bloquée") && r.contains("coupé") && r.contains("rouvre-moi"), "{r}");
+    std::fs::remove_file(d.join("coupe")).unwrap();
+    // l'adresse bloquée insiste après la réouverture : rien n'est recoupé
+    assert_eq!(essai("203.0.113.9", "non", true), 429);
+    tenir_compte_libre(&app);
+    assert_eq!(essai("203.0.113.10", "correct horse battery", true), 200);
+    let r = recu();
+    assert!(r.contains("réussie") && r.contains("touch") && !d.join("coupe").exists(), "{r}");
     let _ = std::fs::remove_dir_all(&d);
 }
 
