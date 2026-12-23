@@ -126,7 +126,7 @@ pub fn regler_outil(oid: &str, chemin: &Path, champs: &[(&str, Option<Value>)]) 
     if !outils.is_empty() {
         local.insert("outils".into(), Value::Array(outils));
     }
-    ecrire_json(chemin, &Value::Object(local), 2, false, true)
+    ecrire_json(chemin, &Value::Object(local), 2, true, true) // privé : discord_webhook est un secret
 }
 
 #[cfg(test)]

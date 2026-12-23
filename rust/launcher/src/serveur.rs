@@ -18,6 +18,7 @@ use serde_json::{json, Map, Value};
 use web_tools_commun::appairage::{self, deballer};
 use web_tools_commun::serveur::{decoder_chemin, ErreurCorps, Reponse, Requete, Serveur};
 
+use crate::alertes::{Alertes, Genre};
 use crate::andy::Andy;
 use crate::claude::{self, Claude};
 use crate::compte::{self, Gardien};
@@ -178,6 +179,7 @@ impl Visites {
 pub struct App {
     pub g: Arc<Gestionnaire>,
     pub gardien: Arc<Gardien>,
+    pub alertes: Alertes,
     pub andy: Andy,
     pub claude: Claude,
     pub alias: Option<Arc<AliasMdns>>,
@@ -654,10 +656,13 @@ fn connexion(app: &App, vue: &Vue, corps: &[u8]) -> Reponse {
         Err(e) => {
             // l'identifiant refusé n'est pas affiché : texte venu du réseau, pas dans le terminal
             app.visites.dire(&ip, &format!("échec de connexion ({})", e));
-            erreur(if e.starts_with("Trop") { 429 } else { 401 }, &e)
+            let trop = e.starts_with("Trop");
+            app.alertes.connexion(&ip, if trop || e.contains("bloquée") { Genre::Bloquee } else { Genre::Echec });
+            erreur(if trop { 429 } else { 401 }, &e)
         }
         Ok(jeton) => {
             app.visites.dire(&ip, &format!("connexion de {}", login));
+            app.alertes.connexion(&ip, Genre::Reussie);
             ok().entete("Set-Cookie", &format!("{}={}; Max-Age={}{}", COOKIE, jeton, compte::DUREE_SESSION, vue.options_cookie()))
         }
     }
@@ -1142,6 +1147,7 @@ pub fn main() {
     let app = Arc::new(App {
         g: g.clone(),
         gardien,
+        alertes: Alertes::new(&chemins.local),
         andy,
         claude: Claude::new(&racine),
         alias: Some(alias.clone()),

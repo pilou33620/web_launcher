@@ -1,6 +1,7 @@
 //! Web Launcher : allume, éteint, installe et met à jour les web tools du Raspberry Pi.
 //! Voir README.md. Mêmes fichiers, mêmes routes et mêmes JSON que l'ancienne version Python.
 
+pub mod alertes;
 pub mod andy;
 pub mod claude;
 pub mod compte;

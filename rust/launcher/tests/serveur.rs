@@ -52,6 +52,50 @@ fn serveur_protege() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Un faux Discord reçoit l'échec, le blocage et la réussite, avec l'adresse du visiteur de Funnel.
+#[test]
+fn alertes_discord() {
+    use std::io::{Read, Write};
+    let d = dossier("discord");
+    let app = app(&d, json!({"outils": []}));
+    assert_eq!(app.gardien.ajouter("pilou", "correct horse battery"), None);
+    let (port, _srv) = demarrer(app);
+    let faux = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/api/webhooks/1/secret", faux.local_addr().unwrap());
+    std::fs::write(d.join("config.local.json"), json!({"discord_webhook": url}).to_string()).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for s in faux.incoming() {
+            let (mut s, mut lu, mut b) = (s.unwrap(), Vec::new(), [0u8; 4096]);
+            while !lu.ends_with(b"}") {
+                match s.read(&mut b) {
+                    Ok(n) if n > 0 => lu.extend_from_slice(&b[..n]),
+                    _ => break,
+                }
+            }
+            let _ = s.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n");
+            let _ = tx.send(String::from_utf8_lossy(&lu).into_owned());
+        }
+    });
+    let essai = |ip: &str, mdp: &str| {
+        let corps = json!({"login": "pilou", "mot_de_passe": mdp}).to_string();
+        demander(port, "POST", "/api/connexion", &[("X-Launcher", "1"), ("X-Forwarded-For", ip)], corps.as_bytes()).code
+    };
+    let recu = || rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+    assert_eq!(essai("203.0.113.9", "non"), 401);
+    let r = recu();
+    assert!(r.starts_with("POST /api/webhooks/1/secret ") && r.contains("Échec") && r.contains("203.0.113.9"), "{r}");
+    assert!(!r.contains("pilou") && !r.contains("non\""), "{r}");
+    for _ in 0..4 {
+        assert_eq!(essai("203.0.113.9", "non"), 401);
+    }
+    assert!(recu().contains("bloquée")); // les échecs 2 à 4 ne sont pas répétés
+    assert_eq!(essai("203.0.113.9", "non"), 429);
+    assert_eq!(essai("203.0.113.10", "correct horse battery"), 200);
+    assert!(recu().contains("réussie"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn sans_compte_ce_poste_seulement() {
     let d = dossier("sanscompte");

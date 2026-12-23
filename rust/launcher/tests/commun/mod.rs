@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use launcher::alertes::Alertes;
 use launcher::andy::Andy;
 use launcher::claude::Claude;
 use launcher::compte::Gardien;
@@ -70,6 +71,7 @@ pub fn app(d: &Path, conf: Value) -> Arc<App> {
     Arc::new(App {
         g: gestionnaire(d, conf),
         gardien: Arc::new(gardien),
+        alertes: Alertes::new(&d.join("config.local.json")),
         andy: Andy::new(d),
         claude,
         alias: None,

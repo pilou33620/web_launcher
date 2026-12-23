@@ -313,6 +313,7 @@ GitHub, jamais touché par les mises à jour) avec **seulement ce qui change**. 
 | Ne vérifier GitHub qu'au démarrage du launcher et sur clic (la *Mise à jour auto* n'agit alors qu'au démarrage) | `{ "verification_maj_heures": 0 }` |
 | Un autre nom que `launcher.local` (ici `maison.local`) | `{ "nom_mdns": "maison" }` |
 | Ne pas annoncer de nom `.local` | `{ "nom_mdns": null }` |
+| Alertes de connexion sur Discord (voir *Comptes*) | `{ "discord_webhook": "https://discord.com/api/webhooks/..." }` |
 
 Plusieurs réglages à la fois, dans un seul fichier :
 
@@ -446,6 +447,10 @@ sh demarrer_WEB_LAUNCHER.sh --compte     # identifiant nouveau : ajouté ; exist
   connexion 15 min. Chaque erreur coûte en plus 1 s. Une adresse qui s'est déjà connectée avec
   succès échappe aux deux derniers blocages : un attaquant ne peut pas empêcher le propriétaire
   d'entrer. Derrière Funnel, l'adresse comptée est celle du vrai visiteur (`X-Forwarded-For`).
+- **Alertes Discord** : avec `discord_webhook` dans `config.local.json`, un message part à chaque
+  connexion réussie, et pour les échecs et blocages (une fois par adresse toutes les 10 min, 20 au
+  plus en 10 min). Il contient l'adresse IP et l'heure, jamais l'identifiant ni le mot de passe.
+  Pris en compte sans redémarrer. Cette adresse est un **secret** : qui l'a peut écrire dans le salon.
 - Mots de passe : 12 caractères au moins.
 - Derrière Caddy/Funnel, une requête n'est jamais traitée comme venant de « ce poste », même si
   elle arrive de 127.0.0.1 ; cookies `Secure` et en-tête HSTS en https.
