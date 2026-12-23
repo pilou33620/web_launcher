@@ -331,8 +331,10 @@ fn connexion(flux: TcpStream, app: &App) -> io::Result<()> {
     if app.connecte(&vue).is_none() {
         if SANS_EFFET[..2].contains(&methode) && vue.entete("Accept").unwrap_or("").contains("text/html") {
             let hote = vue.hote_public();
-            let hote = hote.split(':').next().unwrap_or("");
-            let ou = if vue.https() { format!("https://{}/connexion.html", hote) } else { "/connexion.html".into() };
+            let (hote, port) = hote.split_once(':').unwrap_or((&hote, ""));
+            // la page de connexion ramène à l'outil (accueil de l'outil seulement, jamais une adresse complète)
+            let retour = if port.is_empty() { String::new() } else { format!("#{}/o/{}/", port, id) };
+            let ou = if vue.https() { format!("https://{}/connexion.html{}", hote, retour) } else { "/connexion.html".into() };
             return rediriger(&mut sortie, &vue, &ou);
         }
         return texte(&mut sortie, &vue, 401, "Connexion requise.");

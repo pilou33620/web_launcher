@@ -286,7 +286,7 @@ fn derriere_caddy() {
     let hote = format!("{}:8443", PUBLIC);
     e.extend([("X-Forwarded-Host", hote.as_str()), ("Accept", "text/html"), ("Host", "localhost")]);
     let r = b.get("/o/faux/", false, &e);
-    assert_eq!((r.code, r.entete("Location")), (302, Some(format!("https://{}/connexion.html", PUBLIC).as_str())));
+    assert_eq!((r.code, r.entete("Location")), (302, Some(format!("https://{}/connexion.html#8443/o/faux/", PUBLIC).as_str())));
     assert_eq!(r.entete("Strict-Transport-Security"), Some("max-age=31536000"));
 }
 
