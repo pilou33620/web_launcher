@@ -117,7 +117,9 @@ Le menu **…** : redémarrer, vérifier la mise à jour, mettre à jour mainten
   La mise à jour marche même si l'outil tourne : arrêt,
   `git pull --ff-only`, réinstallation des bibliothèques si `requirements.txt` a changé,
   redémarrage. Jamais de fusion ni d'écrasement : si des fichiers suivis par git ont été
-  modifiés sur le Pi, la mise à jour est refusée et les fichiers sont nommés.
+  modifiés sur le Pi, la mise à jour est refusée et les fichiers sont nommés. Exception : un journal
+  que l'outil remplit lui-même (`merge=union` dans son `.gitattributes`, comme les simulations de
+  WEB_ANTENNA) est mis de côté puis remis, sans rien perdre.
 - Les mises à jour automatiques propres à chaque outil sont coupées (`--maj 0`,
   `--no-update`, `--sans-maj`) : le launcher est le seul à mettre à jour, et prévient.
 - Le **launcher lui-même** se met à jour depuis le pied de page : **Vérifier et installer sa

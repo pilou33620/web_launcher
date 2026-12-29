@@ -1,7 +1,8 @@
 //! Opérations git d'un web tool : version, recherche et application des mises à jour, clonage.
 //!
 //! Jamais de fusion ni d'écrasement : « git pull --ff-only » seulement, et rien si des fichiers
-//! suivis ont été modifiés à la main. Git ne demande jamais de mot de passe (un dépôt privé doit
+//! suivis ont été modifiés à la main. Seule exception : les journaux que l'outil remplit lui-même
+//! (« merge=union » dans son .gitattributes), mis de côté puis remis. Git ne demande jamais de mot de passe (un dépôt privé doit
 //! être accessible sans saisie : clé SSH ou jeton enregistré). Toute erreur est un message lisible,
 //! affiché tel quel dans l'interface.
 
@@ -98,9 +99,16 @@ pub fn version(dossier: &Path) -> Value {
     }
 }
 
-/// Fichiers suivis modifiés localement (ils bloqueraient la mise à jour).
+/// Fichiers suivis modifiés localement (ils bloqueraient la mise à jour), sans les journaux
+/// « merge=union » : l'outil les remplit tout seul (WEB_ANTENNA, donnees/journal-simulations.jsonl).
 pub fn fichiers_modifies(dossier: &Path) -> Result<Vec<String>, String> {
-    Ok(git(dossier, &["diff", "--name-only", "HEAD"], 20, true)?.lines().map(str::to_string).collect())
+    let mut bloquants = Vec::new();
+    for f in git(dossier, &["diff", "--name-only", "HEAD"], 20, true)?.lines() {
+        if !git(dossier, &["check-attr", "merge", "--", f], 10, true)?.ends_with(": merge: union") {
+            bloquants.push(f.to_string());
+        }
+    }
+    Ok(bloquants)
 }
 
 pub struct Verification {
@@ -138,7 +146,12 @@ pub fn appliquer(dossier: &Path) -> Result<Vec<String>, String> {
         ));
     }
     let avant = git(dossier, &["rev-parse", "HEAD"], 10, true)?;
-    git(dossier, &["pull", "--ff-only", "--quiet"], DELAI, true)?;
+    let de_cote = git(dossier, &["stash", "list"], 10, true)?;
+    git(dossier, &["pull", "--ff-only", "--autostash", "--quiet"], DELAI, true)?;
+    // git rend « réussi » même quand il n'a pas pu remettre le journal : il le garde alors de côté
+    if git(dossier, &["stash", "list"], 10, true)? != de_cote {
+        return Err("mis à jour, mais le journal de ce poste n'a pas pu être remis en place : il est gardé dans « git stash list ».".into());
+    }
     let apres = git(dossier, &["rev-parse", "HEAD"], 10, true)?;
     if avant == apres {
         return Ok(Vec::new());

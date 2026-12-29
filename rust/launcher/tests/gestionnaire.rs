@@ -151,6 +151,42 @@ fn cycle_complet() {
     assert_eq!(f.etat_voulu()["voulu"], false);
 }
 
+/// Le journal que l'outil remplit lui-même (« merge=union ») ne bloque pas la mise à jour et n'y perd rien.
+#[test]
+fn journal_de_l_outil_garde() {
+    let f = faux("journal");
+    std::fs::write(f.travail.join(".gitattributes"), "journal.jsonl merge=union\n").unwrap();
+    std::fs::write(f.travail.join("journal.jsonl"), "{\"livre\":1}\n").unwrap();
+    f.publier("v1b");
+    f.action("installer");
+    let journal = f.o.dossier().join("journal.jsonl");
+    let ajouter = |l: &str| writeln!(std::fs::OpenOptions::new().append(true).open(&journal).unwrap(), "{}", l).unwrap();
+    ajouter("{\"poste\":1}");
+    f.publier("v2");
+    f.action("mettre_a_jour");
+    assert_eq!(f.o.version()["sujet"], "version v2", "{}", f.o.e().message);
+    assert_eq!(std::fs::read_to_string(&journal).unwrap(), "{\"livre\":1}\n{\"poste\":1}\n");
+    // le même journal a grandi des deux côtés : les lignes des deux restent
+    std::fs::write(f.travail.join("journal.jsonl"), "{\"livre\":1}\n{\"livre\":2}\n").unwrap();
+    f.publier("v3");
+    f.action("mettre_a_jour");
+    assert_eq!(f.o.version()["sujet"], "version v3", "{}", f.o.e().message);
+    let texte = std::fs::read_to_string(&journal).unwrap();
+    assert!(texte.contains("\"livre\":2") && texte.contains("\"poste\":1") && !texte.contains("<<<<"), "{}", texte);
+    // retiré du dépôt : git ne peut pas le remettre, il est gardé de côté et c'est dit
+    git(&f.travail, &["rm", "-q", "journal.jsonl"]);
+    f.publier("v4");
+    f.action("mettre_a_jour");
+    assert!(f.o.e().message.contains("git stash list"), "{}", f.o.e().message);
+    // un autre fichier modifié à la main bloque toujours
+    let g = faux("journal-main");
+    g.action("installer");
+    g.publier("v2");
+    writeln!(std::fs::OpenOptions::new().append(true).open(g.o.dossier().join("serveur.py")).unwrap(), "# main").unwrap();
+    g.action("mettre_a_jour");
+    assert_eq!(g.o.version()["sujet"], "version v1");
+}
+
 #[test]
 fn passage_en_rust() {
     // un outil réécrit en Rust (serveur.py remplacé par lancer.sh) : relancé sans toucher au catalogue
